@@ -22,8 +22,8 @@ class ClusterReader:
             try:
                 client = etcd3.client(host=endpoint, port=2379, timeout=2)
                 records = {
-                    key.decode(): value.decode()
-                    for value, key in client.get_prefix("/hanix/v1/nodes/")
+                    metadata.key.decode(): value.decode()
+                    for value, metadata in client.get_prefix("/hanix/v1/nodes/")
                 }
                 leader = client.get("/hanix/v1/leadership/controller")[0]
                 client.close()
