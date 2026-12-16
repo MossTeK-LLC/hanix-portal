@@ -22,6 +22,7 @@ in {
         ProtectSystem = "strict";
         ProtectHome = true;
       };
+      environment.PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION = "python";
     };
   };
 }
