@@ -5,6 +5,7 @@ in {
     enable = lib.mkEnableOption "the HaNix portal";
     package = lib.mkOption { type = lib.types.package; };
     tokenFile = lib.mkOption { type = lib.types.path; };
+    host = lib.mkOption { type = lib.types.str; default = "127.0.0.1"; };
     endpoints = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ "127.0.0.1" ]; };
     port = lib.mkOption { type = lib.types.port; default = 8080; };
   };
@@ -14,7 +15,7 @@ in {
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
       serviceConfig = {
-        ExecStart = lib.concatStringsSep " " ([ "${settings.package}/bin/hanix-portal" "--port" (toString settings.port) ] ++ lib.concatMap (endpoint: [ "--endpoint" endpoint ]) settings.endpoints);
+        ExecStart = lib.concatStringsSep " " ([ "${settings.package}/bin/hanix-portal" "--host" settings.host "--port" (toString settings.port) ] ++ lib.concatMap (endpoint: [ "--endpoint" endpoint ]) settings.endpoints);
         EnvironmentFile = settings.tokenFile;
         DynamicUser = true;
         Restart = "on-failure";
