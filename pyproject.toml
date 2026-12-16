@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hanix-portal"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["etcd3"]
+
+[project.scripts]
+hanix-portal = "hanix_portal.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
