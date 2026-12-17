@@ -54,6 +54,20 @@ export async function createServer() {
         identity.logout(request.headers.get("cookie")?.match(/hanix_session=([^;]+)/)?.[1]);
         return Response.json({ status: "ok" }, { headers: { "set-cookie": "hanix_session=; Max-Age=0; HttpOnly; SameSite=Strict; Secure; Path=/" } });
       }
+      if (url.pathname === "/api/events") {
+        if (!session || session.must_change) return Response.json({ error: "authentication required" }, { status: 401 });
+        let timer;
+        const stream = new ReadableStream({
+          start(controller) {
+            let closed = false;
+            const send = async () => { if (closed) return; controller.enqueue(`event: snapshot\ndata: ${JSON.stringify({ ...(await snapshot()), observedAt: new Date().toISOString() })}\n\n`); };
+            timer = setInterval(send, 3000);
+            send();
+          },
+          cancel() { clearInterval(timer); },
+        });
+        return new Response(stream, { headers: { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" } });
+      }
       if (url.pathname === "/api/status") {
         if (!session || session.must_change) return Response.json({ error: "authentication required" }, { status: 401 });
         return Response.json(await snapshot());

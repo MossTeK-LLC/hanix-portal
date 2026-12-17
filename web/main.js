@@ -25,3 +25,4 @@ function startShell(user) {
 }
 
 fetch("/api/me").then(async (response) => { if (!response.ok) return renderLogin(); const user = await response.json(); if (user.mustChange) return renderPasswordChange(); startShell(user); });
+setInterval(async () => { const target = document.querySelector("#snapshot"); if (!target) return; const result = await request("/api/status"); if (result.response.ok) target.textContent = JSON.stringify(result.body, null, 2); }, 3000);
