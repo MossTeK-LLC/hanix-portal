@@ -112,6 +112,14 @@ export async function createServer() {
         if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
         return Response.json(identity.auditLog());
       }
+      if (url.pathname === "/api/admin/providers" && request.method === "GET") {
+        if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
+        return Response.json(identity.providers());
+      }
+      if (url.pathname === "/api/admin/providers" && request.method === "POST") {
+        if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
+        try { identity.saveProvider(await request.json()); identity.audit(session.username, "identity-provider.save"); return Response.json({ status: "saved" }); } catch (error) { return Response.json({ error: error.message }, { status: 400 }); }
+      }
       const asset = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
       try {
         const file = await readFile(join(root.pathname, asset));

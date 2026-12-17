@@ -13,6 +13,7 @@ export class IdentityStore {
     this.database.run("CREATE TABLE IF NOT EXISTS memberships (user_id INTEGER NOT NULL, group_id INTEGER NOT NULL, UNIQUE(user_id, group_id))");
     this.database.run("CREATE TABLE IF NOT EXISTS app_groups (app_id INTEGER NOT NULL, group_id INTEGER NOT NULL, UNIQUE(app_id, group_id))");
     this.database.run("CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, created_at INTEGER NOT NULL)");
+    this.database.run("CREATE TABLE IF NOT EXISTS providers (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, issuer TEXT NOT NULL, client_id TEXT NOT NULL, redirect_uri TEXT NOT NULL, secret_ref TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0)");
   }
 
   /** Create the isolated-install administrator exactly once when enabled. */
@@ -164,5 +165,18 @@ export class IdentityStore {
   deleteApp(id) {
     this.database.query("DELETE FROM app_groups WHERE app_id = ?").run(id);
     this.database.query("DELETE FROM apps WHERE id = ?").run(id);
+  }
+
+  /** Return OIDC metadata without ever returning a client secret. */
+  providers() {
+    return this.database.query("SELECT id, name, issuer, client_id, redirect_uri, secret_ref, enabled FROM providers ORDER BY name").all();
+  }
+
+  /** Validate and persist an OIDC provider's non-secret configuration. */
+  saveProvider(provider) {
+    const issuer = new URL(provider.issuer);
+    const redirect = new URL(provider.redirect_uri);
+    if (issuer.protocol !== "https:" || redirect.protocol !== "https:" || !provider.name?.trim() || !provider.client_id?.trim() || !provider.secret_ref?.trim()) throw new Error("HTTPS issuer/redirect and secret reference are required");
+    this.database.query("INSERT INTO providers (name, issuer, client_id, redirect_uri, secret_ref, enabled) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET issuer=excluded.issuer, client_id=excluded.client_id, redirect_uri=excluded.redirect_uri, secret_ref=excluded.secret_ref, enabled=excluded.enabled").run(provider.name.trim(), issuer.toString().replace(/\/$/, ""), provider.client_id.trim(), redirect.toString(), provider.secret_ref.trim(), provider.enabled === true ? 1 : 0);
   }
 }
