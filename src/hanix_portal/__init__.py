@@ -1,1 +1,0 @@
-"""HaNix portal package."""
