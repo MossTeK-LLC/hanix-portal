@@ -1,6 +1,7 @@
 /** Serve the portal shell and authenticated cluster snapshot API. */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { IdentityStore } from "./auth.js";
 
 const root = new URL("../dist/", import.meta.url);
 const endpoints = (process.env.HANIX_PORTAL_ENDPOINTS ?? "127.0.0.1").split(",");
@@ -22,14 +23,26 @@ async function snapshot() {
 }
 
 /** Create the Bun HTTP application. */
-export function createServer() {
+export async function createServer() {
+  const identity = new IdentityStore(process.env.HANIX_PORTAL_DB ?? ":memory:");
+  await identity.bootstrap();
   return Bun.serve({
     hostname: process.env.HANIX_PORTAL_HOST ?? "127.0.0.1",
     port: Number(process.env.HANIX_PORTAL_PORT ?? 8080),
     async fetch(request) {
       const url = new URL(request.url);
       if (url.pathname === "/health") return Response.json({ status: "ok" });
-      if (url.pathname === "/api/status") return Response.json(await snapshot());
+      if (url.pathname === "/api/login" && request.method === "POST") {
+        const credentials = await request.json();
+        const result = await identity.login(credentials.username, credentials.password);
+        if (!result) return Response.json({ error: "invalid credentials" }, { status: 401 });
+        return Response.json(result, { headers: { "set-cookie": `hanix_session=${result.token}; HttpOnly; SameSite=Strict; Secure; Path=/` } });
+      }
+      if (url.pathname === "/api/status") {
+        const session = identity.session(request.headers.get("cookie")?.match(/hanix_session=([^;]+)/)?.[1]);
+        if (!session || session.must_change) return Response.json({ error: "authentication required" }, { status: 401 });
+        return Response.json(await snapshot());
+      }
       const asset = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
       try {
         const file = await readFile(join(root.pathname, asset));
@@ -41,4 +54,4 @@ export function createServer() {
   });
 }
 
-if (import.meta.main) createServer();
+if (import.meta.main) await createServer();
