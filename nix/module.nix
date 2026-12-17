@@ -21,6 +21,7 @@ in {
           "HANIX_PORTAL_HOST=${settings.host}"
           "HANIX_PORTAL_PORT=${toString settings.port}"
           "HANIX_PORTAL_ENDPOINTS=${lib.concatStringsSep "," settings.endpoints}"
+          "HANIX_PORTAL_DB=/var/lib/hanix-portal/portal.db"
         ];
         DynamicUser = true;
         StateDirectory = "hanix-portal";
