@@ -121,7 +121,12 @@ function startShell(user) {
   async function refresh() {
     const result = await request("/api/status");
     const target = document.querySelector("#snapshot");
-    if (target) target.textContent = JSON.stringify(result.body, null, 2);
+    if (target) {
+      target.textContent = JSON.stringify(result.body, null, 2);
+      let cards = document.querySelector("#status-cards");
+      if (!cards) { cards = document.createElement("div"); cards.id = "status-cards"; cards.className = "status-grid"; target.parentElement.before(cards); }
+      cards.replaceChildren(...(result.body.nodes || []).map((node) => { const card = document.createElement("article"); card.className = `status-card ${node.state}`; card.innerHTML = `<strong></strong><span></span>`; card.querySelector("strong").textContent = node.endpoint; card.querySelector("span").textContent = node.state; return card; }));
+    }
   }
   async function loadAdmin() {
     const records = await Promise.all(
