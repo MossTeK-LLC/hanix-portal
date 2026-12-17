@@ -3,8 +3,10 @@
 import argparse
 import json
 import os
+import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+from urllib.parse import parse_qs
 
 import etcd3
 
@@ -53,26 +55,68 @@ class ClusterReader:
 
 
 class PortalHandler(BaseHTTPRequestHandler):
-    """Serve authenticated HTML and JSON cluster status."""
+    """Serve login-protected HTML and JSON cluster status."""
 
     reader: ClusterReader
     token: str
+    admin_user: str
+    admin_password: str
+    sessions: dict[str, str] = {}
 
     def do_GET(self) -> None:
-        """Serve health, status, or the usable portal page."""
+        """Serve health, login, status, or the usable portal page."""
         if self.path == "/health":
             self._respond(200, {"status": "ok"})
             return
-        if self.headers.get("Authorization") != f"Bearer {self.token}":
-            self._respond(401, {"error": "authentication required"})
-            return
         if self.path == "/api/status":
+            if not self._authenticated():
+                self._respond(401, {"error": "authentication required"})
+                return
             self._respond(200, self.reader.status())
             return
         if self.path == "/" or self.path == "/index.html":
+            if not self._authenticated():
+                self._login_page()
+                return
             self._html()
             return
         self._respond(404, {"error": "not found"})
+
+    def do_POST(self) -> None:
+        """Authenticate the administrator and establish a browser session."""
+        if self.path != "/login":
+            self._respond(404, {"error": "not found"})
+            return
+        length = int(self.headers.get("Content-Length", "0"))
+        fields = parse_qs(self.rfile.read(length).decode(), keep_blank_values=True)
+        username = fields.get("username", [""])[0]
+        password = fields.get("password", [""])[0]
+        if not secrets.compare_digest(username, self.admin_user) or not secrets.compare_digest(
+            password, self.admin_password
+        ):
+            self._login_page("Invalid administrator credentials.", 401)
+            return
+        session = secrets.token_urlsafe(32)
+        self.sessions[session] = username
+        self.send_response(303)
+        self.send_header("Location", "/")
+        self.send_header(
+            "Set-Cookie", f"hanix_session={session}; HttpOnly; Secure; SameSite=Strict; Path=/"
+        )
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _authenticated(self) -> bool:
+        """Return whether the request has a valid session or bearer token."""
+        authorization = self.headers.get("Authorization")
+        if authorization == f"Bearer {self.token}":
+            return True
+        cookie = self.headers.get("Cookie", "")
+        session = next(
+            (part.split("=", 1)[1] for part in cookie.split("; ") if part.startswith("hanix_session=")),
+            "",
+        )
+        return session in self.sessions
 
     def _respond(self, code: int, payload: dict[str, Any]) -> None:
         """Write a JSON response with an explicit content type."""
@@ -97,6 +141,24 @@ class PortalHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _login_page(self, message: str = "", code: int = 200) -> None:
+        """Render the administrator login form without disclosing credentials."""
+        escaped = message.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        body = (
+            "<!doctype html><meta charset='utf-8'><title>HaNix Portal Login</title>"
+            "<h1>HaNix Portal</h1><h2>Administrator sign in</h2>"
+            f"<p>{escaped}</p>"
+            "<form method='post' action='/login'>"
+            "<label>Username <input name='username' autocomplete='username' required></label><br>"
+            "<label>Password <input name='password' type='password' autocomplete='current-password' required></label><br>"
+            "<button type='submit'>Sign in</button></form>"
+        ).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def log_message(self, format: str, *args: object) -> None:
         """Keep request logs concise and free of authorization headers."""
 
@@ -104,11 +166,21 @@ class PortalHandler(BaseHTTPRequestHandler):
 class PortalServer:
     """Run the portal HTTP server with injected status dependencies."""
 
-    def __init__(self, host: str, port: int, reader: ClusterReader, token: str) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        reader: ClusterReader,
+        token: str,
+        admin_user: str,
+        admin_password: str,
+    ) -> None:
         """Configure the bound address and authenticated handler state."""
         handler = type("ConfiguredPortalHandler", (PortalHandler,), {})
         handler.reader = reader
         handler.token = token
+        handler.admin_user = admin_user
+        handler.admin_password = admin_password
         self._server = ThreadingHTTPServer((host, port), handler)
 
     def serve(self) -> None:
@@ -124,7 +196,16 @@ def main() -> None:
     parser.add_argument("--endpoint", action="append", default=None)
     arguments = parser.parse_args()
     token = os.environ.get("HANIX_PORTAL_TOKEN", "")
-    if not token:
-        raise RuntimeError("HANIX_PORTAL_TOKEN is required")
+    admin_user = os.environ.get("HANIX_PORTAL_ADMIN_USER", "admin")
+    admin_password = os.environ.get("HANIX_PORTAL_ADMIN_PASSWORD", "")
+    if not token or not admin_password:
+        raise RuntimeError("portal token and administrator password are required")
     endpoints = tuple(arguments.endpoint or ["127.0.0.1"])
-    PortalServer(arguments.host, arguments.port, ClusterReader(endpoints), token).serve()
+    PortalServer(
+        arguments.host,
+        arguments.port,
+        ClusterReader(endpoints),
+        token,
+        admin_user,
+        admin_password,
+    ).serve()
