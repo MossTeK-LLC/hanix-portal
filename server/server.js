@@ -65,7 +65,19 @@ export async function createServer() {
       }
       if (url.pathname === "/api/admin/apps" && request.method === "POST") {
         if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
-        try { identity.addApp(await request.json()); return Response.json({ status: "created" }, { status: 201 }); } catch (error) { return Response.json({ error: error.message }, { status: 400 }); }
+        try { identity.addApp(await request.json()); identity.audit(session.username, "application.create"); return Response.json({ status: "created" }, { status: 201 }); } catch (error) { return Response.json({ error: error.message }, { status: 400 }); }
+      }
+      if (url.pathname === "/api/admin/groups" && request.method === "GET") {
+        if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
+        return Response.json(identity.groups());
+      }
+      if (url.pathname === "/api/admin/groups" && request.method === "POST") {
+        if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
+        try { identity.addGroup(await request.json()); identity.audit(session.username, "group.create"); return Response.json({ status: "created" }, { status: 201 }); } catch (error) { return Response.json({ error: error.message }, { status: 400 }); }
+      }
+      if (url.pathname === "/api/admin/audit" && request.method === "GET") {
+        if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
+        return Response.json(identity.auditLog());
       }
       const asset = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
       try {

@@ -21,7 +21,7 @@ function startShell(user) {
   function render(name) {
     view.hidden = false;
     apps.hidden = true;
-    view.innerHTML = name === "status" ? `<h1>Cluster status</h1><div class="card"><p class="eyebrow">LIVE TELEMETRY</p><h2>Cluster snapshot</h2><pre id="snapshot">Loading…</pre></div>` : name === "admin" ? `<h1>Administration</h1><div class="card"><p class="eyebrow">APPLICATION DIRECTORY</p><h2>Register application</h2><form id="app-form"><label>Name<input name="name" required></label><label>URL<input name="url" type="url" required></label><label>Mode<select name="mode"><option value="embedded">Embedded</option><option value="external">External link</option></select></label><button>Save application</button></form><p id="admin-feedback" class="muted"></p><h2>Users</h2><pre id="users">Loading…</pre><h2>Applications</h2><pre id="apps">Loading…</pre></div>` : name === "profile" ? `<h1>Profile</h1><div class="card"><p class="eyebrow">PERSONAL SETTINGS</p><h2>Administrator</h2><p class="muted">Theme and navigation preferences are saved on this browser.</p></div>` : `<h1>Home</h1><p class="muted">Your authorized HaNix applications</p><div class="card"><p class="eyebrow">APPLICATIONS</p><p>No authorized applications are registered yet.</p></div>`;
+    view.innerHTML = name === "status" ? `<h1>Cluster status</h1><div class="card"><p class="eyebrow">LIVE TELEMETRY</p><h2>Cluster snapshot</h2><pre id="snapshot">Loading…</pre></div>` : name === "admin" ? `<h1>Administration</h1><div class="card"><p class="eyebrow">APPLICATION DIRECTORY</p><h2>Register application</h2><form id="app-form"><label>Name<input name="name" required></label><label>URL<input name="url" type="url" required></label><label>Mode<select name="mode"><option value="embedded">Embedded</option><option value="external">External link</option></select></label><button>Save application</button></form><p id="admin-feedback" class="muted"></p><h2>Access group</h2><form id="group-form"><label>Name<input name="name" required></label><label>Role<select name="role"><option>viewer</option><option>operator</option><option>administrator</option></select></label><button>Save group</button></form><h2>Users</h2><pre id="users">Loading…</pre><h2>Groups</h2><pre id="groups">Loading…</pre><h2>Applications</h2><pre id="apps">Loading…</pre><h2>Audit log</h2><pre id="audit">Loading…</pre></div>` : name === "profile" ? `<h1>Profile</h1><div class="card"><p class="eyebrow">PERSONAL SETTINGS</p><h2>Administrator</h2><p class="muted">Theme and navigation preferences are saved on this browser.</p></div>` : `<h1>Home</h1><p class="muted">Your authorized HaNix applications</p><div class="card"><p class="eyebrow">APPLICATIONS</p><p>No authorized applications are registered yet.</p></div>`;
     if (name === "status") refresh();
     if (name === "admin") loadAdmin();
   }
@@ -49,13 +49,21 @@ function startShell(user) {
   }
   /** Load administrator records and application directory entries. */
   async function loadAdmin() {
-    const [users, apps] = await Promise.all([fetch("/api/admin/users"), fetch("/api/apps")]);
+    const [users, groups, apps, audit] = await Promise.all([fetch("/api/admin/users"), fetch("/api/admin/groups"), fetch("/api/apps"), fetch("/api/admin/audit")]);
     document.querySelector("#users").textContent = JSON.stringify(await users.json(), null, 2);
+    document.querySelector("#groups").textContent = JSON.stringify(await groups.json(), null, 2);
     document.querySelector("#apps").textContent = JSON.stringify(await apps.json(), null, 2);
+    document.querySelector("#audit").textContent = JSON.stringify(await audit.json(), null, 2);
     document.querySelector("#app-form").addEventListener("submit", async (event) => {
       event.preventDefault();
       const result = await fetch("/api/admin/apps", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(event.target))) });
       document.querySelector("#admin-feedback").textContent = result.ok ? "Application saved." : (await result.json()).error;
+      if (result.ok) loadAdmin();
+    });
+    document.querySelector("#group-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const result = await fetch("/api/admin/groups", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(event.target))) });
+      document.querySelector("#admin-feedback").textContent = result.ok ? "Group saved." : (await result.json()).error;
       if (result.ok) loadAdmin();
     });
   }

@@ -9,6 +9,7 @@ export class IdentityStore {
     this.database.run("CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0)");
     this.database.run("CREATE TABLE IF NOT EXISTS groups (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, role TEXT NOT NULL DEFAULT 'viewer')");
     this.database.run("CREATE TABLE IF NOT EXISTS apps (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, description TEXT NOT NULL DEFAULT '', url TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'external', enabled INTEGER NOT NULL DEFAULT 1)");
+    this.database.run("CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, created_at INTEGER NOT NULL)");
   }
 
   /** Create the isolated-install administrator exactly once when enabled. */
@@ -22,9 +23,10 @@ export class IdentityStore {
   /** Authenticate a native user and return a short-lived session token. */
   async login(username, password) {
     const user = this.database.query("SELECT * FROM users WHERE username = ? AND enabled = 1").get(username);
-    if (!user || !(await Bun.password.verify(password, user.password_hash))) return null;
+    if (!user || !(await Bun.password.verify(password, user.password_hash))) { this.audit(username, "login.failure"); return null; }
     const token = crypto.randomUUID();
     this.database.query("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)").run(token, user.id, Date.now() + 8 * 60 * 60 * 1000);
+    this.audit(user.username, "login.success");
     return { token, mustChange: Boolean(user.must_change), username: user.username, role: user.role };
   }
 
@@ -56,6 +58,27 @@ export class IdentityStore {
   /** Return administrator records without password or session material. */
   users() {
     return this.database.query("SELECT id, username, role, enabled, must_change AS mustChange FROM users ORDER BY username").all();
+  }
+
+  /** Return access groups without exposing credential material. */
+  groups() {
+    return this.database.query("SELECT id, name, role FROM groups ORDER BY name").all();
+  }
+
+  /** Add one named access group with a constrained effective role. */
+  addGroup(group) {
+    if (!group.name?.trim() || !["administrator", "operator", "viewer"].includes(group.role)) throw new Error("group name and supported role are required");
+    this.database.query("INSERT INTO groups (name, role) VALUES (?, ?)").run(group.name.trim(), group.role);
+  }
+
+  /** Return redacted administrative actions in newest-first order. */
+  auditLog() {
+    return this.database.query("SELECT actor, action, created_at AS createdAt FROM audit ORDER BY id DESC LIMIT 100").all();
+  }
+
+  /** Record an administrative event without secrets or request bodies. */
+  audit(actor, action) {
+    this.database.query("INSERT INTO audit (actor, action, created_at) VALUES (?, ?, ?)").run(actor ?? "system", action, Date.now());
   }
 
   /** Add one validated application directory record. */
