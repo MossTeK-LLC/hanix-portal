@@ -59,7 +59,8 @@ export async function createServer() {
       const asset = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
       try {
         const file = await readFile(join(root.pathname, asset));
-        return new Response(file, { headers: { "content-type": asset.endsWith(".js") ? "text/javascript" : "text/html" } });
+        const type = asset.endsWith(".js") ? "text/javascript" : asset.endsWith(".css") ? "text/css" : "text/html";
+        return new Response(file, { headers: { "content-type": type } });
       } catch {
         return new Response("Not found", { status: 404 });
       }
