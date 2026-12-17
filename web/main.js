@@ -13,13 +13,34 @@ function renderLogin(message = "") {
 
 /** Render and activate the authenticated portal shell. */
 function startShell(user) {
-  app.innerHTML = `<aside class="sidebar"><div class="brand"><span>H</span><strong>HaNix</strong><button id="collapse" aria-label="Collapse sidebar">‹</button></div><nav><button class="active" data-view="home">⌂ <span>Home</span></button><button data-view="status">▦ <span>Cluster status</span></button>${user.role === "administrator" ? '<button data-view="admin">⚙ <span>Administration</span></button>' : ""}</nav><div class="account"><button id="theme" aria-label="Toggle theme">◐ <span>Theme</span></button><button id="profile" aria-label="Open profile">◯ <span>${user.username}</span></button><button id="logout" aria-label="Sign out">↪ <span>Sign out</span></button></div></aside><main class="workspace"><section id="view"></section></main>`;
+  app.innerHTML = `<aside class="sidebar"><div class="brand"><span>H</span><strong>HaNix</strong><button id="collapse" aria-label="Collapse sidebar">‹</button></div><nav><button class="active" data-view="home">⌂ <span>Home</span></button><button data-view="status">▦ <span>Cluster status</span></button>${user.role === "administrator" ? '<button data-view="admin">⚙ <span>Administration</span></button>' : ""}<div id="apps-nav"></div></nav><div class="account"><button id="theme" aria-label="Toggle theme">◐ <span>Theme</span></button><button id="profile" aria-label="Open profile">◯ <span>${user.username}</span></button><button id="logout" aria-label="Sign out">↪ <span>Sign out</span></button></div></aside><main class="workspace"><section id="view"></section><section id="apps" hidden></section></main>`;
   const view = document.querySelector("#view");
+  const apps = document.querySelector("#apps");
+  const frames = new Map();
   /** Render one shell view without navigating the document. */
   function render(name) {
+    view.hidden = false;
+    apps.hidden = true;
     view.innerHTML = name === "status" ? `<h1>Cluster status</h1><div class="card"><p class="eyebrow">LIVE TELEMETRY</p><h2>Cluster snapshot</h2><pre id="snapshot">Loading…</pre></div>` : name === "admin" ? `<h1>Administration</h1><div class="card"><p class="eyebrow">APPLICATION DIRECTORY</p><h2>Register application</h2><form id="app-form"><label>Name<input name="name" required></label><label>URL<input name="url" type="url" required></label><label>Mode<select name="mode"><option value="embedded">Embedded</option><option value="external">External link</option></select></label><button>Save application</button></form><p id="admin-feedback" class="muted"></p><h2>Users</h2><pre id="users">Loading…</pre><h2>Applications</h2><pre id="apps">Loading…</pre></div>` : name === "profile" ? `<h1>Profile</h1><div class="card"><p class="eyebrow">PERSONAL SETTINGS</p><h2>Administrator</h2><p class="muted">Theme and navigation preferences are saved on this browser.</p></div>` : `<h1>Home</h1><p class="muted">Your authorized HaNix applications</p><div class="card"><p class="eyebrow">APPLICATIONS</p><p>No authorized applications are registered yet.</p></div>`;
     if (name === "status") refresh();
     if (name === "admin") loadAdmin();
+  }
+
+  /** Open an authorized application without remounting previously opened frames. */
+  function openApp(application) {
+    view.hidden = true;
+    apps.hidden = false;
+    let frame = frames.get(application.id);
+    if (!frame) {
+      frame = document.createElement("iframe");
+      frame.src = application.url;
+      frame.title = application.name;
+      frame.className = "app-frame";
+      frame.dataset.appId = application.id;
+      frames.set(application.id, frame);
+      apps.append(frame);
+    }
+    frames.forEach((item) => { item.hidden = item !== frame; });
   }
   /** Refresh the visible snapshot while preserving the current view. */
   async function refresh() {
@@ -36,6 +57,21 @@ function startShell(user) {
       const result = await fetch("/api/admin/apps", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(event.target))) });
       document.querySelector("#admin-feedback").textContent = result.ok ? "Application saved." : (await result.json()).error;
       if (result.ok) loadAdmin();
+    });
+  }
+
+  /** Populate the sidebar from the server-authorized application directory. */
+  async function loadApps() {
+    const response = await fetch("/api/apps");
+    if (!response.ok) return;
+    const directory = await response.json();
+    const target = document.querySelector("#apps-nav");
+    target.innerHTML = directory.length ? `<p class="nav-label">APPLICATIONS</p>` : "";
+    directory.forEach((application) => {
+      const button = document.createElement("button");
+      button.innerHTML = `▣ <span>${application.name}</span>`;
+      button.addEventListener("click", () => openApp(application));
+      target.append(button);
     });
   }
   /** Persist and apply the compact sidebar preference. */
@@ -58,6 +94,7 @@ function startShell(user) {
   setCollapsed(localStorage.getItem("hanix-sidebar-collapsed") === "true");
   setTheme(localStorage.getItem("hanix-theme") === "light");
   render("home");
+  loadApps();
 }
 
 /** Render mandatory first-login password setup. */
