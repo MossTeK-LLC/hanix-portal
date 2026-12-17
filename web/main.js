@@ -7,13 +7,13 @@ function renderLogin(message = "") {
     event.preventDefault();
     const response = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(event.target))) });
     if (!response.ok) return renderLogin("Invalid username or password.");
-    startShell();
+    startShell(await (await fetch("/api/me")).json());
   });
 }
 
 /** Render and activate the authenticated portal shell. */
-function startShell() {
-  app.innerHTML = `<aside class="sidebar"><div class="brand"><span>H</span><strong>HaNix</strong><button id="collapse" aria-label="Collapse sidebar">‹</button></div><nav><button class="active" data-view="home">⌂ <span>Home</span></button><button data-view="status">▦ <span>Cluster status</span></button><button data-view="admin">⚙ <span>Administration</span></button></nav><div class="account"><button id="theme" aria-label="Toggle theme">◐ <span>Theme</span></button><button id="profile" aria-label="Open profile">◯ <span>Administrator</span></button></div></aside><main class="workspace"><section id="view"></section></main>`;
+function startShell(user) {
+  app.innerHTML = `<aside class="sidebar"><div class="brand"><span>H</span><strong>HaNix</strong><button id="collapse" aria-label="Collapse sidebar">‹</button></div><nav><button class="active" data-view="home">⌂ <span>Home</span></button><button data-view="status">▦ <span>Cluster status</span></button>${user.role === "administrator" ? '<button data-view="admin">⚙ <span>Administration</span></button>' : ""}</nav><div class="account"><button id="theme" aria-label="Toggle theme">◐ <span>Theme</span></button><button id="profile" aria-label="Open profile">◯ <span>${user.username}</span></button><button id="logout" aria-label="Sign out">↪ <span>Sign out</span></button></div></aside><main class="workspace"><section id="view"></section></main>`;
   const view = document.querySelector("#view");
   /** Render one shell view without navigating the document. */
   function render(name) {
@@ -41,6 +41,7 @@ function startShell() {
   document.querySelector("#collapse").addEventListener("click", () => setCollapsed(!document.body.classList.contains("collapsed")));
   document.querySelector("#theme").addEventListener("click", () => setTheme(!document.body.classList.contains("light")));
   document.querySelector("#profile").addEventListener("click", () => render("profile"));
+  document.querySelector("#logout").addEventListener("click", async () => { await fetch("/api/logout", { method: "POST" }); renderLogin(); });
   setCollapsed(localStorage.getItem("hanix-sidebar-collapsed") === "true");
   setTheme(localStorage.getItem("hanix-theme") === "light");
   render("home");
@@ -49,7 +50,7 @@ function startShell() {
 /** Render mandatory first-login password setup. */
 function renderPasswordChange() {
   app.innerHTML = `<main class="login"><div class="login-card"><div class="brand"><span>H</span><strong>HaNix</strong></div><p class="eyebrow">FIRST SIGN IN</p><h1>Set your password</h1><p class="muted">Choose at least 12 characters before continuing.</p><form id="password-form"><label>New password<input name="password" type="password" minlength="12" required></label><button>Save password</button></form></div></main>`;
-  document.querySelector("#password-form").addEventListener("submit", async (event) => { event.preventDefault(); const password = new FormData(event.target).get("password"); const response = await fetch("/api/password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password }) }); if (!response.ok) return alert("Password must be at least 12 characters."); startShell(); });
+  document.querySelector("#password-form").addEventListener("submit", async (event) => { event.preventDefault(); const password = new FormData(event.target).get("password"); const response = await fetch("/api/password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password }) }); if (!response.ok) return alert("Password must be at least 12 characters."); startShell(await (await fetch("/api/me")).json()); });
 }
 
-fetch("/api/me").then(async (response) => { if (!response.ok) return renderLogin(); const user = await response.json(); if (user.mustChange) return renderPasswordChange(); startShell(); });
+fetch("/api/me").then(async (response) => { if (!response.ok) return renderLogin(); const user = await response.json(); if (user.mustChange) return renderPasswordChange(); startShell(user); });

@@ -47,6 +47,10 @@ export async function createServer() {
         const body = await request.json();
         return (await identity.changePassword(token, body.password)) ? Response.json({ status: "ok" }) : Response.json({ error: "password must be at least 12 characters" }, { status: 400 });
       }
+      if (url.pathname === "/api/logout" && request.method === "POST") {
+        identity.logout(request.headers.get("cookie")?.match(/hanix_session=([^;]+)/)?.[1]);
+        return Response.json({ status: "ok" }, { headers: { "set-cookie": "hanix_session=; Max-Age=0; HttpOnly; SameSite=Strict; Secure; Path=/" } });
+      }
       if (url.pathname === "/api/status") {
         const session = identity.session(request.headers.get("cookie")?.match(/hanix_session=([^;]+)/)?.[1]);
         if (!session || session.must_change) return Response.json({ error: "authentication required" }, { status: 401 });

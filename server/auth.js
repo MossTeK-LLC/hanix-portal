@@ -40,4 +40,9 @@ export class IdentityStore {
     this.database.query("UPDATE users SET password_hash = ?, must_change = 0 WHERE id = ?").run(hash, current.user_id);
     return true;
   }
+
+  /** Revoke one browser session immediately. */
+  logout(token) {
+    if (token) this.database.query("UPDATE sessions SET revoked = 1 WHERE token = ?").run(token);
+  }
 }
