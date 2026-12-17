@@ -1,28 +1,258 @@
 const app = document.querySelector("#app");
-const request = async (url, options) => { const response = await fetch(url, options); let body = {}; try { body = await response.json(); } catch {} return { response, body }; };
+const request = async (url, options) => {
+  const response = await fetch(url, options);
+  let body = {};
+  try {
+    body = await response.json();
+  } catch {}
+  return { response, body };
+};
 
 function renderLogin(message = "") {
   app.innerHTML = `<main class="login"><div class="login-card"><div class="brand"><span>H</span><strong>HaNix</strong></div><p class="eyebrow">CONTROL PLANE</p><h1>Sign in</h1><p class="muted">Use your HaNix administrator account.</p>${message ? `<p class="error" role="alert">${message}</p>` : ""}<form id="login-form"><label>Username<input name="username" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button>Continue</button></form></div></main>`;
-  document.querySelector("#login-form").addEventListener("submit", async (event) => { event.preventDefault(); const result = await request("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(event.target))) }); if (!result.response.ok) return renderLogin("Invalid username or password."); const identity = await request("/api/me"); if (identity.body.mustChange) return renderPasswordChange(); startShell(identity.body); });
+  document
+    .querySelector("#login-form")
+    .addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const result = await request("/api/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(Object.fromEntries(new FormData(event.target))),
+      });
+      if (!result.response.ok)
+        return renderLogin("Invalid username or password.");
+      const identity = await request("/api/me");
+      if (identity.body.mustChange) return renderPasswordChange();
+      startShell(identity.body);
+    });
 }
 
 function renderPasswordChange() {
   app.innerHTML = `<main class="login"><div class="login-card"><div class="brand"><span>H</span><strong>HaNix</strong></div><p class="eyebrow">FIRST SIGN IN</p><h1>Set your password</h1><p class="muted">Choose at least 12 characters before continuing.</p><form id="password-form"><label>New password<input name="password" type="password" minlength="12" autocomplete="new-password" required></label><button>Save password</button></form></div></main>`;
-  document.querySelector("#password-form").addEventListener("submit", async (event) => { event.preventDefault(); const result = await request("/api/password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: new FormData(event.target).get("password") }) }); if (!result.response.ok) return renderPasswordChange(); startShell((await request("/api/me")).body); });
+  document
+    .querySelector("#password-form")
+    .addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const result = await request("/api/password", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          password: new FormData(event.target).get("password"),
+        }),
+      });
+      if (!result.response.ok) return renderPasswordChange();
+      startShell((await request("/api/me")).body);
+    });
 }
 
 function startShell(user) {
   app.innerHTML = `<aside class="sidebar"><div class="brand"><span>H</span><strong>HaNix</strong><button id="collapse" aria-label="Collapse sidebar" title="Collapse sidebar">‹</button></div><nav aria-label="Primary navigation"><button class="active" data-view="home" title="Home">⌂ <span>Home</span></button><button data-view="status" title="Cluster status">▦ <span>Cluster status</span></button>${user.role === "administrator" ? '<button data-view="admin" title="Administration">⚙ <span>Administration</span></button>' : ""}<div id="apps-nav"></div></nav><div class="account"><button id="theme" aria-label="Toggle theme" title="Toggle theme">◐ <span>Theme</span></button><button id="profile" aria-label="Open profile" title="Open profile">◯ <span>${user.username}</span></button><button id="logout" aria-label="Sign out" title="Sign out">↪ <span>Sign out</span></button></div></aside><main class="workspace"><section id="view"></section><section id="apps" hidden></section></main>`;
-  const view = document.querySelector("#view"); const apps = document.querySelector("#apps"); const opened = new Map();
-  const render = (name) => { view.hidden = false; apps.hidden = true; view.innerHTML = name === "status" ? `<div class="page-heading"><p class="eyebrow">OPERATIONS</p><h1>Cluster status</h1></div><div class="card"><p class="eyebrow">LIVE TELEMETRY</p><h2>Cluster snapshot</h2><pre id="snapshot" aria-live="polite">Loading…</pre></div>` : name === "admin" ? `<div class="page-heading"><p class="eyebrow">CONTROL</p><h1>Administration</h1></div><div class="card admin-card"><p class="eyebrow">USER ADMINISTRATION</p><h2>Create user</h2><form id="user-form"><label>Username<input name="username" required></label><label>Temporary password<input name="password" type="password" minlength="12" required></label><label>Role<select name="role"><option>viewer</option><option>operator</option><option>administrator</option></select></label><button>Create user</button></form><p class="eyebrow">APPLICATION DIRECTORY</p><h2>Register application</h2><form id="app-form"><label>Name<input name="name" required></label><label>Description<input name="description"></label><label>URL<input name="url" type="url" required></label><label>Mode<select name="mode"><option value="embedded">Embedded</option><option value="external">External link</option></select></label><button>Save application</button></form><h2>Access group</h2><form id="group-form"><label>Name<input name="name" required></label><label>Role<select name="role"><option>viewer</option><option>operator</option><option>administrator</option></select></label><button>Save group</button></form><p id="admin-feedback" class="muted" role="status"></p><h2>Users</h2><pre id="users">Loading…</pre><h2>Groups</h2><pre id="groups">Loading…</pre><h2>Applications</h2><pre id="admin-apps">Loading…</pre><h2>Audit log</h2><pre id="audit">Loading…</pre></div>` : name === "profile" ? `<div class="page-heading"><p class="eyebrow">PERSONAL SETTINGS</p><h1>Profile</h1></div><div class="card"><h2>${user.username}</h2><p class="muted">Theme and navigation preferences are saved on this browser.</p><button id="profile-logout">Sign out</button></div>` : `<div class="page-heading"><p class="eyebrow">OVERVIEW</p><h1>Home</h1><p class="muted">Your authorized HaNix applications</p></div><div class="card"><p class="eyebrow">APPLICATIONS</p><div id="home-apps" class="app-grid"><p class="muted">Loading applications…</p></div></div>`; if (name === "status") refresh(); if (name === "admin") loadAdmin(); if (name === "home") loadApps(); };
-  const remember = (item) => { const key = "hanix-recent-apps"; const entries = JSON.parse(localStorage.getItem(key) || "[]").filter((entry) => entry.id !== item.id); entries.unshift(item); localStorage.setItem(key, JSON.stringify(entries.slice(0, 5))); };
-  const openApp = (item) => { if (item.mode === "external") return window.open(item.url, "_blank", "noopener"); view.hidden = true; apps.hidden = false; let entry = opened.get(item.id); if (!entry) { const frame = document.createElement("iframe"); frame.src = item.url; frame.title = item.name; frame.className = "app-frame"; frame.dataset.appId = item.id; entry = { frame, toolbar: document.createElement("div") }; entry.toolbar.className = "frame-toolbar"; entry.toolbar.innerHTML = `<strong></strong><span class="frame-status">Loading…</span><button class="frame-reload">Reload</button><button class="frame-close">Close</button>`; entry.toolbar.querySelector("strong").textContent = item.name; frame.addEventListener("load", () => entry.toolbar.querySelector(".frame-status").textContent = "Connected"); entry.toolbar.querySelector(".frame-reload").addEventListener("click", () => { frame.src = frame.src; entry.toolbar.querySelector(".frame-status").textContent = "Loading…"; }); entry.toolbar.querySelector(".frame-close").addEventListener("click", () => { frame.remove(); entry.toolbar.remove(); opened.delete(item.id); render("home"); }); opened.set(item.id, entry); apps.append(entry.toolbar, frame); } opened.forEach((active) => { active.frame.hidden = active !== entry; active.toolbar.hidden = active !== entry; }); remember(item); };
-  async function refresh() { const result = await request("/api/status"); const target = document.querySelector("#snapshot"); if (target) target.textContent = JSON.stringify(result.body, null, 2); }
-  async function loadAdmin() { const records = await Promise.all(["/api/admin/users", "/api/admin/groups", "/api/apps", "/api/admin/audit"].map((endpoint) => request(endpoint))); ["users", "groups", "admin-apps", "audit"].forEach((id, index) => { const target = document.querySelector(`#${id}`); if (target) target.textContent = JSON.stringify(records[index].body, null, 2); }); const feedback = document.querySelector("#admin-feedback"); const submit = async (event, endpoint) => { event.preventDefault(); const result = await request(endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(event.target))) }); feedback.textContent = result.response.ok ? "Saved." : (result.body.error || "Unable to save."); if (result.response.ok) loadAdmin(); }; document.querySelector("#app-form").addEventListener("submit", (event) => submit(event, "/api/admin/apps")); document.querySelector("#group-form").addEventListener("submit", (event) => submit(event, "/api/admin/groups")); document.querySelector("#user-form").addEventListener("submit", (event) => submit(event, "/api/admin/users")); }
-  async function loadApps() { const result = await request("/api/apps"); if (!result.response.ok) return; const directory = result.body; const target = document.querySelector("#apps-nav"); target.innerHTML = directory.length ? `<p class="nav-label">APPLICATIONS</p>` : ""; directory.forEach((item) => { const button = document.createElement("button"); button.innerHTML = `▣ <span>${item.name}</span>`; button.title = item.name; button.addEventListener("click", () => openApp(item)); target.append(button); }); const home = document.querySelector("#home-apps"); if (home) { home.innerHTML = directory.length ? directory.map((item) => `<button class="app-tile" data-app="${item.id}"><strong>${item.name}</strong><small>${item.description || item.mode}</small></button>`).join("") : `<p class="muted">No authorized applications are registered yet.</p>`; directory.forEach((item) => home.querySelector(`[data-app="${item.id}"]`)?.addEventListener("click", () => openApp(item))); } }
-  const setCollapsed = (value) => { document.body.classList.toggle("collapsed", value); localStorage.setItem("hanix-sidebar-collapsed", String(value)); document.querySelector("#collapse").textContent = value ? "›" : "‹"; }; const setTheme = (light) => { document.body.classList.toggle("light", light); localStorage.setItem("hanix-theme", light ? "light" : "dark"); document.querySelector("#theme").firstChild.textContent = light ? "☼ " : "◐ "; };
-  document.querySelectorAll("nav > button[data-view]").forEach((button) => button.addEventListener("click", () => { document.querySelectorAll("nav > button[data-view]").forEach((item) => item.classList.toggle("active", item === button)); render(button.dataset.view); })); document.querySelector("#collapse").addEventListener("click", () => setCollapsed(!document.body.classList.contains("collapsed"))); document.querySelector("#theme").addEventListener("click", () => setTheme(!document.body.classList.contains("light"))); document.querySelector("#profile").addEventListener("click", () => render("profile")); document.querySelector("#logout").addEventListener("click", async () => { await fetch("/api/logout", { method: "POST" }); renderLogin(); }); setCollapsed(localStorage.getItem("hanix-sidebar-collapsed") === "true"); setTheme(localStorage.getItem("hanix-theme") === "light"); render("home");
+  const view = document.querySelector("#view");
+  const apps = document.querySelector("#apps");
+  const opened = new Map();
+  const render = (name) => {
+    view.hidden = false;
+    apps.hidden = true;
+    view.innerHTML =
+      name === "status"
+        ? `<div class="page-heading"><p class="eyebrow">OPERATIONS</p><h1>Cluster status</h1></div><div class="card"><p class="eyebrow">LIVE TELEMETRY</p><h2>Cluster snapshot</h2><pre id="snapshot" aria-live="polite">Loading…</pre></div>`
+        : name === "admin"
+          ? `<div class="page-heading"><p class="eyebrow">CONTROL</p><h1>Administration</h1></div><div class="card admin-card"><p class="eyebrow">USER ADMINISTRATION</p><h2>Create user</h2><form id="user-form"><label>Username<input name="username" required></label><label>Temporary password<input name="password" type="password" minlength="12" required></label><label>Role<select name="role"><option>viewer</option><option>operator</option><option>administrator</option></select></label><button>Create user</button></form><p class="eyebrow">APPLICATION DIRECTORY</p><h2>Register application</h2><form id="app-form"><label>Name<input name="name" required></label><label>Description<input name="description"></label><label>URL<input name="url" type="url" required></label><label>Mode<select name="mode"><option value="embedded">Embedded</option><option value="external">External link</option></select></label><button>Save application</button></form><h2>Access group</h2><form id="group-form"><label>Name<input name="name" required></label><label>Role<select name="role"><option>viewer</option><option>operator</option><option>administrator</option></select></label><button>Save group</button></form><p id="admin-feedback" class="muted" role="status"></p><h2>Users</h2><pre id="users">Loading…</pre><h2>Groups</h2><pre id="groups">Loading…</pre><h2>Applications</h2><pre id="admin-apps">Loading…</pre><h2>Audit log</h2><pre id="audit">Loading…</pre></div>`
+          : name === "profile"
+            ? `<div class="page-heading"><p class="eyebrow">PERSONAL SETTINGS</p><h1>Profile</h1></div><div class="card"><h2>${user.username}</h2><p class="muted">Theme and navigation preferences are saved on this browser.</p><button id="profile-logout">Sign out</button></div>`
+            : `<div class="page-heading"><p class="eyebrow">OVERVIEW</p><h1>Home</h1><p class="muted">Your authorized HaNix applications</p></div><div class="card"><p class="eyebrow">APPLICATIONS</p><div id="home-apps" class="app-grid"><p class="muted">Loading applications…</p></div></div>`;
+    if (name === "status") refresh();
+    if (name === "admin") loadAdmin();
+    if (name === "home") loadApps();
+  };
+  const remember = (item) => {
+    const key = "hanix-recent-apps";
+    const entries = JSON.parse(localStorage.getItem(key) || "[]").filter(
+      (entry) => entry.id !== item.id,
+    );
+    entries.unshift(item);
+    localStorage.setItem(key, JSON.stringify(entries.slice(0, 5)));
+  };
+  const openApp = (item) => {
+    if (item.mode === "external")
+      return window.open(item.url, "_blank", "noopener");
+    view.hidden = true;
+    apps.hidden = false;
+    let entry = opened.get(item.id);
+    if (!entry) {
+      const frame = document.createElement("iframe");
+      frame.src = item.url;
+      frame.title = item.name;
+      frame.className = "app-frame";
+      frame.dataset.appId = item.id;
+      entry = { frame, toolbar: document.createElement("div") };
+      entry.toolbar.className = "frame-toolbar";
+      entry.toolbar.innerHTML = `<strong></strong><span class="frame-status">Loading…</span><button class="frame-reload">Reload</button><button class="frame-close">Close</button>`;
+      entry.toolbar.querySelector("strong").textContent = item.name;
+      frame.addEventListener(
+        "load",
+        () =>
+          (entry.toolbar.querySelector(".frame-status").textContent =
+            "Connected"),
+      );
+      entry.toolbar
+        .querySelector(".frame-reload")
+        .addEventListener("click", () => {
+          frame.src = frame.src;
+          entry.toolbar.querySelector(".frame-status").textContent = "Loading…";
+        });
+      entry.toolbar
+        .querySelector(".frame-close")
+        .addEventListener("click", () => {
+          frame.remove();
+          entry.toolbar.remove();
+          opened.delete(item.id);
+          render("home");
+        });
+      opened.set(item.id, entry);
+      apps.append(entry.toolbar, frame);
+    }
+    opened.forEach((active) => {
+      active.frame.hidden = active !== entry;
+      active.toolbar.hidden = active !== entry;
+    });
+    remember(item);
+  };
+  async function refresh() {
+    const result = await request("/api/status");
+    const target = document.querySelector("#snapshot");
+    if (target) target.textContent = JSON.stringify(result.body, null, 2);
+  }
+  async function loadAdmin() {
+    const records = await Promise.all(
+      [
+        "/api/admin/users",
+        "/api/admin/groups",
+        "/api/apps",
+        "/api/admin/audit",
+      ].map((endpoint) => request(endpoint)),
+    );
+    ["users", "groups", "admin-apps", "audit"].forEach((id, index) => {
+      const target = document.querySelector(`#${id}`);
+      if (target)
+        target.textContent = JSON.stringify(records[index].body, null, 2);
+    });
+    const feedback = document.querySelector("#admin-feedback");
+    const providerForm = document.createElement("form");
+    providerForm.id = "provider-form";
+    providerForm.innerHTML = '<h2>Identity provider</h2><label>Name<input name="name" required></label><label>Issuer URL<input name="issuer" type="url" required></label><label>Client ID<input name="client_id" required></label><label>Redirect URI<input name="redirect_uri" type="url" required></label><label>SOPS secret reference<input name="secret_ref" required></label><label><input name="enabled" type="checkbox"> Enabled</label><button>Save provider</button><pre id="providers">Loading…</pre>';
+    document.querySelector(".admin-card").append(providerForm);
+    const providers = await request("/api/admin/providers");
+    document.querySelector("#providers").textContent = JSON.stringify(providers.body, null, 2);
+    const submit = async (event, endpoint) => {
+      event.preventDefault();
+      const result = await request(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(Object.fromEntries(new FormData(event.target))),
+      });
+      feedback.textContent = result.response.ok
+        ? "Saved."
+        : result.body.error || "Unable to save.";
+      if (result.response.ok) loadAdmin();
+    };
+    providerForm.addEventListener("submit", (event) => submit(event, "/api/admin/providers"));
+    document
+      .querySelector("#app-form")
+      .addEventListener("submit", (event) => submit(event, "/api/admin/apps"));
+    document
+      .querySelector("#group-form")
+      .addEventListener("submit", (event) =>
+        submit(event, "/api/admin/groups"),
+      );
+    document
+      .querySelector("#user-form")
+      .addEventListener("submit", (event) => submit(event, "/api/admin/users"));
+  }
+  async function loadApps() {
+    const result = await request("/api/apps");
+    if (!result.response.ok) return;
+    const directory = result.body;
+    const target = document.querySelector("#apps-nav");
+    target.innerHTML = directory.length
+      ? `<p class="nav-label">APPLICATIONS</p>`
+      : "";
+    directory.forEach((item) => {
+      const button = document.createElement("button");
+      button.innerHTML = `▣ <span>${item.name}</span>`;
+      button.title = item.name;
+      button.addEventListener("click", () => openApp(item));
+      target.append(button);
+    });
+    const home = document.querySelector("#home-apps");
+    if (home) {
+      home.innerHTML = directory.length
+        ? directory
+            .map(
+              (item) =>
+                `<button class="app-tile" data-app="${item.id}"><strong>${item.name}</strong><small>${item.description || item.mode}</small></button>`,
+            )
+            .join("")
+        : `<p class="muted">No authorized applications are registered yet.</p>`;
+      directory.forEach((item) =>
+        home
+          .querySelector(`[data-app="${item.id}"]`)
+          ?.addEventListener("click", () => openApp(item)),
+      );
+    }
+  }
+  const setCollapsed = (value) => {
+    document.body.classList.toggle("collapsed", value);
+    localStorage.setItem("hanix-sidebar-collapsed", String(value));
+    document.querySelector("#collapse").textContent = value ? "›" : "‹";
+  };
+  const setTheme = (light) => {
+    document.body.classList.toggle("light", light);
+    localStorage.setItem("hanix-theme", light ? "light" : "dark");
+    document.querySelector("#theme").firstChild.textContent = light
+      ? "☼ "
+      : "◐ ";
+  };
+  document.querySelectorAll("nav > button[data-view]").forEach((button) =>
+    button.addEventListener("click", () => {
+      document
+        .querySelectorAll("nav > button[data-view]")
+        .forEach((item) => item.classList.toggle("active", item === button));
+      render(button.dataset.view);
+    }),
+  );
+  document
+    .querySelector("#collapse")
+    .addEventListener("click", () =>
+      setCollapsed(!document.body.classList.contains("collapsed")),
+    );
+  document
+    .querySelector("#theme")
+    .addEventListener("click", () =>
+      setTheme(!document.body.classList.contains("light")),
+    );
+  document
+    .querySelector("#profile")
+    .addEventListener("click", () => render("profile"));
+  document.querySelector("#logout").addEventListener("click", async () => {
+    await fetch("/api/logout", { method: "POST" });
+    renderLogin();
+  });
+  setCollapsed(localStorage.getItem("hanix-sidebar-collapsed") === "true");
+  setTheme(localStorage.getItem("hanix-theme") === "light");
+  render("home");
 }
 
-fetch("/api/me").then(async (response) => { if (!response.ok) return renderLogin(); const user = await response.json(); if (user.mustChange) return renderPasswordChange(); startShell(user); });
-setInterval(async () => { const target = document.querySelector("#snapshot"); if (!target) return; const result = await request("/api/status"); if (result.response.ok) target.textContent = JSON.stringify(result.body, null, 2); }, 3000);
+fetch("/api/me").then(async (response) => {
+  if (!response.ok) return renderLogin();
+  const user = await response.json();
+  if (user.mustChange) return renderPasswordChange();
+  startShell(user);
+});
+setInterval(async () => {
+  const target = document.querySelector("#snapshot");
+  if (!target) return;
+  const result = await request("/api/status");
+  if (result.response.ok)
+    target.textContent = JSON.stringify(result.body, null, 2);
+}, 3000);

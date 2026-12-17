@@ -177,6 +177,6 @@ export class IdentityStore {
     const issuer = new URL(provider.issuer);
     const redirect = new URL(provider.redirect_uri);
     if (issuer.protocol !== "https:" || redirect.protocol !== "https:" || !provider.name?.trim() || !provider.client_id?.trim() || !provider.secret_ref?.trim()) throw new Error("HTTPS issuer/redirect and secret reference are required");
-    this.database.query("INSERT INTO providers (name, issuer, client_id, redirect_uri, secret_ref, enabled) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET issuer=excluded.issuer, client_id=excluded.client_id, redirect_uri=excluded.redirect_uri, secret_ref=excluded.secret_ref, enabled=excluded.enabled").run(provider.name.trim(), issuer.toString().replace(/\/$/, ""), provider.client_id.trim(), redirect.toString(), provider.secret_ref.trim(), provider.enabled === true ? 1 : 0);
+    this.database.query("INSERT INTO providers (name, issuer, client_id, redirect_uri, secret_ref, enabled) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET issuer=excluded.issuer, client_id=excluded.client_id, redirect_uri=excluded.redirect_uri, secret_ref=excluded.secret_ref, enabled=excluded.enabled").run(provider.name.trim(), issuer.toString().replace(/\/$/, ""), provider.client_id.trim(), redirect.toString(), provider.secret_ref.trim(), provider.enabled === true || provider.enabled === "on" ? 1 : 0);
   }
 }
