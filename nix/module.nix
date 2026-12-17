@@ -18,6 +18,8 @@ in {
         ExecStart = lib.concatStringsSep " " ([ "${settings.package}/bin/hanix-portal" "--host" settings.host "--port" (toString settings.port) ] ++ lib.concatMap (endpoint: [ "--endpoint" endpoint ]) settings.endpoints);
         EnvironmentFile = settings.tokenFile;
         DynamicUser = true;
+        StateDirectory = "hanix-portal";
+        Environment = "HANIX_PORTAL_PASSWORD_FILE=/var/lib/hanix-portal/password.hash";
         Restart = "on-failure";
         NoNewPrivileges = true;
         ProtectSystem = "strict";
