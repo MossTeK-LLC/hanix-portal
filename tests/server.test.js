@@ -20,6 +20,9 @@ test("bootstraps admin and requires password change", async () => {
     const response = await fetch(`http://localhost:${server.port}/api/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "admin", password: "admin" }) });
     expect(response.status).toBe(200);
     expect((await response.json()).mustChange).toBe(true);
+    const cookie = response.headers.get("set-cookie").split(";", 1)[0];
+    const users = await fetch(`http://localhost:${server.port}/api/admin/users`, { headers: { cookie } });
+    expect(users.status).toBe(403);
   } finally {
     server.stop();
     delete process.env.HANIX_PORTAL_BOOTSTRAP;

@@ -31,6 +31,7 @@ export async function createServer() {
     port: Number(process.env.HANIX_PORTAL_PORT ?? 8080),
     async fetch(request) {
       const url = new URL(request.url);
+      const session = identity.session(request.headers.get("cookie")?.match(/hanix_session=([^;]+)/)?.[1]);
       if (url.pathname === "/health") return Response.json({ status: "ok" });
       if (url.pathname === "/api/login" && request.method === "POST") {
         const credentials = await request.json();
@@ -39,7 +40,6 @@ export async function createServer() {
         return Response.json(result, { headers: { "set-cookie": `hanix_session=${result.token}; HttpOnly; SameSite=Strict; Secure; Path=/` } });
       }
       if (url.pathname === "/api/me") {
-        const session = identity.session(request.headers.get("cookie")?.match(/hanix_session=([^;]+)/)?.[1]);
         return session ? Response.json({ username: session.username, role: session.role, mustChange: Boolean(session.must_change) }) : Response.json({ error: "authentication required" }, { status: 401 });
       }
       if (url.pathname === "/api/password" && request.method === "POST") {
@@ -52,9 +52,20 @@ export async function createServer() {
         return Response.json({ status: "ok" }, { headers: { "set-cookie": "hanix_session=; Max-Age=0; HttpOnly; SameSite=Strict; Secure; Path=/" } });
       }
       if (url.pathname === "/api/status") {
-        const session = identity.session(request.headers.get("cookie")?.match(/hanix_session=([^;]+)/)?.[1]);
         if (!session || session.must_change) return Response.json({ error: "authentication required" }, { status: 401 });
         return Response.json(await snapshot());
+      }
+      if (url.pathname === "/api/apps" && request.method === "GET") {
+        if (!session || session.must_change) return Response.json({ error: "authentication required" }, { status: 401 });
+        return Response.json(identity.apps());
+      }
+      if (url.pathname === "/api/admin/users" && request.method === "GET") {
+        if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
+        return Response.json(identity.users());
+      }
+      if (url.pathname === "/api/admin/apps" && request.method === "POST") {
+        if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
+        try { identity.addApp(await request.json()); return Response.json({ status: "created" }, { status: 201 }); } catch (error) { return Response.json({ error: error.message }, { status: 400 }); }
       }
       const asset = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
       try {

@@ -7,6 +7,8 @@ export class IdentityStore {
     this.database.run("PRAGMA journal_mode = WAL");
     this.database.run("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, must_change INTEGER NOT NULL DEFAULT 1)");
     this.database.run("CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0)");
+    this.database.run("CREATE TABLE IF NOT EXISTS groups (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, role TEXT NOT NULL DEFAULT 'viewer')");
+    this.database.run("CREATE TABLE IF NOT EXISTS apps (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, description TEXT NOT NULL DEFAULT '', url TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'external', enabled INTEGER NOT NULL DEFAULT 1)");
   }
 
   /** Create the isolated-install administrator exactly once when enabled. */
@@ -44,5 +46,22 @@ export class IdentityStore {
   /** Revoke one browser session immediately. */
   logout(token) {
     if (token) this.database.query("UPDATE sessions SET revoked = 1 WHERE token = ?").run(token);
+  }
+
+  /** Return the application directory visible to an authenticated user. */
+  apps() {
+    return this.database.query("SELECT id, name, description, url, mode, enabled FROM apps WHERE enabled = 1 ORDER BY name").all();
+  }
+
+  /** Return administrator records without password or session material. */
+  users() {
+    return this.database.query("SELECT id, username, role, enabled, must_change AS mustChange FROM users ORDER BY username").all();
+  }
+
+  /** Add one validated application directory record. */
+  addApp(app) {
+    const parsed = new URL(app.url);
+    if (!/^https?:$/.test(parsed.protocol) || !app.name?.trim()) throw new Error("application URL and name are required");
+    this.database.query("INSERT INTO apps (name, description, url, mode) VALUES (?, ?, ?, ?)").run(app.name.trim(), app.description ?? "", parsed.toString(), app.mode === "embedded" ? "embedded" : "external");
   }
 }
