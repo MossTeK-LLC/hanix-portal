@@ -17,6 +17,11 @@ in {
       serviceConfig = {
         ExecStart = lib.concatStringsSep " " ([ "${settings.package}/bin/hanix-portal" "--host" settings.host "--port" (toString settings.port) ] ++ lib.concatMap (endpoint: [ "--endpoint" endpoint ]) settings.endpoints);
         EnvironmentFile = settings.tokenFile;
+        Environment = [
+          "HANIX_PORTAL_HOST=${settings.host}"
+          "HANIX_PORTAL_PORT=${toString settings.port}"
+          "HANIX_PORTAL_ENDPOINTS=${lib.concatStringsSep "," settings.endpoints}"
+        ];
         DynamicUser = true;
         StateDirectory = "hanix-portal";
         Environment = "HANIX_PORTAL_PASSWORD_FILE=/var/lib/hanix-portal/password.hash";
@@ -25,7 +30,6 @@ in {
         ProtectSystem = "strict";
         ProtectHome = true;
       };
-      environment.PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION = "python";
     };
   };
 }

@@ -6,17 +6,29 @@
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
     in {
-      packages.${system}.default = pkgs.python3Packages.buildPythonApplication {
+      packages.${system}.default = pkgs.stdenvNoCC.mkDerivation {
         pname = "hanix-portal";
-        version = "0.1.0";
-        pyproject = true;
+        version = "0.2.0";
         src = ./.;
-        build-system = [ pkgs.python3Packages.setuptools ];
-        propagatedBuildInputs = [ pkgs.python3Packages.etcd3 ];
+        nativeBuildInputs = [ pkgs.bun ];
+        buildPhase = ''
+          bun build web/main.js --outdir dist --minify
+        '';
+        installPhase = ''
+          mkdir -p $out/lib/hanix-portal $out/bin
+          cp -r dist server package.json bun.lock $out/lib/hanix-portal/
+          cp web/index.html web/theme.css $out/lib/hanix-portal/dist/
+          cat > $out/bin/hanix-portal <<EOF
+          #!${pkgs.bash}/bin/bash
+          exec ${pkgs.bun}/bin/bun $out/lib/hanix-portal/server/server.js "\$@"
+          EOF
+          chmod +x $out/bin/hanix-portal
+        '';
       };
       nixosModules.default = ./nix/module.nix;
       checks.${system}.package = pkgs.runCommand "hanix-portal-package" { } ''
-        test -e ${./src/hanix_portal/app.py}
+        test -e ${./server/server.js}
+        test -e ${./bun.lock}
         touch $out
       '';
     };
