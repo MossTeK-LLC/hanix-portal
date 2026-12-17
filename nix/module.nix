@@ -24,10 +24,10 @@ in {
           "HANIX_PORTAL_ENDPOINTS=${lib.concatStringsSep "," settings.endpoints}"
           "HANIX_PORTAL_DB=/var/lib/hanix-portal/portal.db"
           "HANIX_PORTAL_BOOTSTRAP=${if settings.bootstrap then "true" else "false"}"
+          "HANIX_PORTAL_PASSWORD_FILE=/var/lib/hanix-portal/password.hash"
         ];
         DynamicUser = true;
         StateDirectory = "hanix-portal";
-        Environment = "HANIX_PORTAL_PASSWORD_FILE=/var/lib/hanix-portal/password.hash";
         Restart = "on-failure";
         NoNewPrivileges = true;
         ProtectSystem = "strict";
