@@ -38,6 +38,15 @@ export async function createServer() {
         if (!result) return Response.json({ error: "invalid credentials" }, { status: 401 });
         return Response.json(result, { headers: { "set-cookie": `hanix_session=${result.token}; HttpOnly; SameSite=Strict; Secure; Path=/` } });
       }
+      if (url.pathname === "/api/me") {
+        const session = identity.session(request.headers.get("cookie")?.match(/hanix_session=([^;]+)/)?.[1]);
+        return session ? Response.json({ username: session.username, role: session.role, mustChange: Boolean(session.must_change) }) : Response.json({ error: "authentication required" }, { status: 401 });
+      }
+      if (url.pathname === "/api/password" && request.method === "POST") {
+        const token = request.headers.get("cookie")?.match(/hanix_session=([^;]+)/)?.[1];
+        const body = await request.json();
+        return (await identity.changePassword(token, body.password)) ? Response.json({ status: "ok" }) : Response.json({ error: "password must be at least 12 characters" }, { status: 400 });
+      }
       if (url.pathname === "/api/status") {
         const session = identity.session(request.headers.get("cookie")?.match(/hanix_session=([^;]+)/)?.[1]);
         if (!session || session.must_change) return Response.json({ error: "authentication required" }, { status: 401 });

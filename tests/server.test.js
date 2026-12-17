@@ -11,3 +11,17 @@ test("serves health and portal shell", async () => {
     server.stop();
   }
 });
+
+test("bootstraps admin and requires password change", async () => {
+  process.env.HANIX_PORTAL_PORT = "0";
+  process.env.HANIX_PORTAL_BOOTSTRAP = "true";
+  const server = await createServer();
+  try {
+    const response = await fetch(`http://localhost:${server.port}/api/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "admin", password: "admin" }) });
+    expect(response.status).toBe(200);
+    expect((await response.json()).mustChange).toBe(true);
+  } finally {
+    server.stop();
+    delete process.env.HANIX_PORTAL_BOOTSTRAP;
+  }
+});
