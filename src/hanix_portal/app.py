@@ -17,20 +17,39 @@ class ClusterReader:
         self._endpoints = endpoints
 
     def status(self) -> dict[str, Any]:
-        """Return current cluster records without caching runtime state."""
+        """Return categorized live cluster records without caching state."""
         for endpoint in self._endpoints:
             try:
                 client = etcd3.client(host=endpoint, port=2379, timeout=2)
-                records = {
-                    metadata.key.decode(): value.decode()
-                    for value, metadata in client.get_prefix("/hanix/v1/nodes/")
-                }
+                records = self._records(client)
                 leader = client.get("/hanix/v1/leadership/controller")[0]
                 client.close()
-                return {"nodes": records, "controller": leader.decode() if leader else None}
+                return {
+                    "nodes": self._category(records, "/nodes/"),
+                    "assignments": self._category(records, "/assignments/"),
+                    "deployments": self._category(records, "/deploy-jobs/"),
+                    "intents": self._category(records, "/intents/"),
+                    "controller": leader.decode() if leader else None,
+                }
             except Exception:
                 continue
         return {"nodes": {}, "controller": None, "state": "unknown"}
+
+    def _records(self, client: Any) -> dict[str, Any]:
+        """Read and decode the versioned runtime namespace from etcd."""
+        records: dict[str, Any] = {}
+        for value, metadata in client.get_prefix("/hanix/v1/"):
+            key = metadata.key.decode()
+            raw = value.decode()
+            try:
+                records[key] = json.loads(raw)
+            except json.JSONDecodeError:
+                records[key] = raw
+        return records
+
+    def _category(self, records: dict[str, Any], marker: str) -> dict[str, Any]:
+        """Select records below one runtime namespace marker."""
+        return {key: value for key, value in records.items() if marker in key}
 
 
 class PortalHandler(BaseHTTPRequestHandler):
