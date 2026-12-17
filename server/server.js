@@ -31,6 +31,9 @@ export async function createServer() {
     port: Number(process.env.HANIX_PORTAL_PORT ?? 8080),
     async fetch(request) {
       const url = new URL(request.url);
+      const origin = request.headers.get("origin");
+      const protectedWrite = request.method !== "GET" && request.method !== "HEAD" && url.pathname !== "/api/login" && url.pathname !== "/health";
+      if (protectedWrite && origin && origin !== url.origin) return Response.json({ error: "cross-origin request denied" }, { status: 403 });
       const session = identity.session(request.headers.get("cookie")?.match(/hanix_session=([^;]+)/)?.[1]);
       if (url.pathname === "/health") return Response.json({ status: "ok" });
       if (url.pathname === "/api/login" && request.method === "POST") {

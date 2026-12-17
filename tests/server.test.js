@@ -25,6 +25,8 @@ test("bootstraps admin and requires password change", async () => {
     expect(users.status).toBe(403);
     const changed = await fetch(`http://localhost:${server.port}/api/password`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ password: "a-secure-test-password" }) });
     expect(changed.status).toBe(200);
+    const crossOrigin = await fetch(`http://localhost:${server.port}/api/admin/groups`, { method: "POST", headers: { cookie, origin: "https://attacker.invalid", "content-type": "application/json" }, body: JSON.stringify({ name: "blocked", role: "viewer" }) });
+    expect(crossOrigin.status).toBe(403);
     const groups = await fetch(`http://localhost:${server.port}/api/admin/groups`, { headers: { cookie } });
     expect(groups.status).toBe(200);
     const created = await fetch(`http://localhost:${server.port}/api/admin/groups`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ name: "operators", role: "operator" }) });

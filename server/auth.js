@@ -3,6 +3,7 @@ import { Database } from "bun:sqlite";
 /** Provide durable local users, sessions and one-time bootstrap state. */
 export class IdentityStore {
   constructor(path = process.env.HANIX_PORTAL_DB ?? "/var/lib/hanix-portal/portal.db") {
+    this.loginFailures = new Map();
     this.database = new Database(path, { create: true });
     this.database.run("PRAGMA journal_mode = WAL");
     this.database.run("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, must_change INTEGER NOT NULL DEFAULT 1)");
@@ -26,8 +27,17 @@ export class IdentityStore {
 
   /** Authenticate a native user and return a short-lived session token. */
   async login(username, password) {
+    const key = String(username ?? "").trim().toLowerCase();
+    const failures = this.loginFailures.get(key);
+    if (failures && failures.until > Date.now()) return null;
     const user = this.database.query("SELECT * FROM users WHERE username = ? AND enabled = 1").get(username);
-    if (!user || !(await Bun.password.verify(password, user.password_hash))) { this.audit(username, "login.failure"); return null; }
+    if (!user || typeof password !== "string" || !(await Bun.password.verify(password, user.password_hash))) {
+      const current = failures && failures.until > Date.now() ? failures.count : 0;
+      this.loginFailures.set(key, { count: current + 1, until: Date.now() + (current >= 4 ? 30_000 : 5_000) });
+      this.audit(username, "login.failure");
+      return null;
+    }
+    this.loginFailures.delete(key);
     const token = crypto.randomUUID();
     this.database.query("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)").run(token, user.id, Date.now() + 8 * 60 * 60 * 1000);
     this.audit(user.username, "login.success");
@@ -42,8 +52,8 @@ export class IdentityStore {
 
   /** Replace the initial password and consume the mandatory-change state. */
   async changePassword(token, password) {
-    const current = this.database.query("SELECT user_id FROM sessions WHERE token = ? AND revoked = 0").get(token);
-    if (!current || password.length < 12) return false;
+    const current = this.database.query("SELECT user_id FROM sessions WHERE token = ? AND revoked = 0 AND expires_at > ?").get(token, Date.now());
+    if (!current || typeof password !== "string" || password.length < 12) return false;
     const hash = await Bun.password.hash(password, { algorithm: "argon2id" });
     this.database.query("UPDATE users SET password_hash = ?, must_change = 0 WHERE id = ?").run(hash, current.user_id);
     return true;
