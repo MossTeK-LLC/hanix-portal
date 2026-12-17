@@ -57,7 +57,7 @@ export async function createServer() {
       }
       if (url.pathname === "/api/apps" && request.method === "GET") {
         if (!session || session.must_change) return Response.json({ error: "authentication required" }, { status: 401 });
-        return Response.json(identity.apps());
+        return Response.json(identity.apps(session));
       }
       if (url.pathname === "/api/admin/users" && request.method === "GET") {
         if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });

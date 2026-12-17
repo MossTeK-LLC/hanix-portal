@@ -9,6 +9,8 @@ export class IdentityStore {
     this.database.run("CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0)");
     this.database.run("CREATE TABLE IF NOT EXISTS groups (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, role TEXT NOT NULL DEFAULT 'viewer')");
     this.database.run("CREATE TABLE IF NOT EXISTS apps (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, description TEXT NOT NULL DEFAULT '', url TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'external', enabled INTEGER NOT NULL DEFAULT 1)");
+    this.database.run("CREATE TABLE IF NOT EXISTS memberships (user_id INTEGER NOT NULL, group_id INTEGER NOT NULL, UNIQUE(user_id, group_id))");
+    this.database.run("CREATE TABLE IF NOT EXISTS app_groups (app_id INTEGER NOT NULL, group_id INTEGER NOT NULL, UNIQUE(app_id, group_id))");
     this.database.run("CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, created_at INTEGER NOT NULL)");
   }
 
@@ -18,6 +20,8 @@ export class IdentityStore {
     if (process.env.HANIX_PORTAL_BOOTSTRAP !== "true") return;
     const hash = await Bun.password.hash("admin", { algorithm: "argon2id" });
     this.database.query("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'administrator')").run("admin", hash);
+    this.database.query("INSERT INTO groups (name, role) VALUES ('administrators', 'administrator')").run();
+    this.database.query("INSERT INTO memberships (user_id, group_id) SELECT users.id, groups.id FROM users, groups WHERE users.username = 'admin' AND groups.name = 'administrators'").run();
   }
 
   /** Authenticate a native user and return a short-lived session token. */
@@ -51,8 +55,9 @@ export class IdentityStore {
   }
 
   /** Return the application directory visible to an authenticated user. */
-  apps() {
-    return this.database.query("SELECT id, name, description, url, mode, enabled FROM apps WHERE enabled = 1 ORDER BY name").all();
+  apps(session) {
+    if (session.role === "administrator") return this.database.query("SELECT id, name, description, url, mode, enabled FROM apps WHERE enabled = 1 ORDER BY name").all();
+    return this.database.query("SELECT DISTINCT apps.id, apps.name, apps.description, apps.url, apps.mode, apps.enabled FROM apps JOIN app_groups ON app_groups.app_id = apps.id JOIN memberships ON memberships.group_id = app_groups.group_id JOIN users ON users.id = memberships.user_id WHERE apps.enabled = 1 AND users.username = ? ORDER BY apps.name").all(session.username);
   }
 
   /** Return administrator records without password or session material. */
@@ -105,5 +110,10 @@ export class IdentityStore {
     const parsed = new URL(app.url);
     if (!/^https?:$/.test(parsed.protocol) || !app.name?.trim()) throw new Error("application URL and name are required");
     this.database.query("INSERT INTO apps (name, description, url, mode) VALUES (?, ?, ?, ?)").run(app.name.trim(), app.description ?? "", parsed.toString(), app.mode === "embedded" ? "embedded" : "external");
+    const appId = this.database.query("SELECT id FROM apps WHERE name = ?").get(app.name.trim()).id;
+    for (const group of app.groups ?? []) {
+      const record = this.database.query("SELECT id FROM groups WHERE name = ?").get(group);
+      if (record) this.database.query("INSERT OR IGNORE INTO app_groups (app_id, group_id) VALUES (?, ?)").run(appId, record.id);
+    }
   }
 }

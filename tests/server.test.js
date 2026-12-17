@@ -33,6 +33,10 @@ test("bootstraps admin and requires password change", async () => {
     expect(user.status).toBe(201);
     const lastAdmin = await fetch(`http://localhost:${server.port}/api/admin/users/1`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ enabled: false }) });
     expect(lastAdmin.status).toBe(400);
+    const application = await fetch(`http://localhost:${server.port}/api/admin/apps`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ name: "Status", url: "https://status.example.test/", mode: "embedded", groups: ["administrators"] }) });
+    expect(application.status).toBe(201);
+    const visible = await fetch(`http://localhost:${server.port}/api/apps`, { headers: { cookie } });
+    expect((await visible.json()).length).toBe(1);
   } finally {
     server.stop();
     delete process.env.HANIX_PORTAL_BOOTSTRAP;
