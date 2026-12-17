@@ -63,6 +63,14 @@ export async function createServer() {
         if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
         return Response.json(identity.users());
       }
+      if (url.pathname === "/api/admin/users" && request.method === "POST") {
+        if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
+        try { await identity.createUser(await request.json()); identity.audit(session.username, "user.create"); return Response.json({ status: "created" }, { status: 201 }); } catch (error) { return Response.json({ error: error.message }, { status: 400 }); }
+      }
+      if (url.pathname.startsWith("/api/admin/users/") && request.method === "PATCH") {
+        if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
+        try { identity.updateUser(Number(url.pathname.split("/").pop()), await request.json()); identity.audit(session.username, "user.update"); return Response.json({ status: "updated" }); } catch (error) { return Response.json({ error: error.message }, { status: 400 }); }
+      }
       if (url.pathname === "/api/admin/apps" && request.method === "POST") {
         if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
         try { identity.addApp(await request.json()); identity.audit(session.username, "application.create"); return Response.json({ status: "created" }, { status: 201 }); } catch (error) { return Response.json({ error: error.message }, { status: 400 }); }

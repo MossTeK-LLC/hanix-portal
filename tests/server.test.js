@@ -29,6 +29,10 @@ test("bootstraps admin and requires password change", async () => {
     expect(groups.status).toBe(200);
     const created = await fetch(`http://localhost:${server.port}/api/admin/groups`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ name: "operators", role: "operator" }) });
     expect(created.status).toBe(201);
+    const user = await fetch(`http://localhost:${server.port}/api/admin/users`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ username: "operator", password: "operator-secure-password", role: "operator" }) });
+    expect(user.status).toBe(201);
+    const lastAdmin = await fetch(`http://localhost:${server.port}/api/admin/users/1`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ enabled: false }) });
+    expect(lastAdmin.status).toBe(400);
   } finally {
     server.stop();
     delete process.env.HANIX_PORTAL_BOOTSTRAP;

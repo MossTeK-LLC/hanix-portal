@@ -60,6 +60,25 @@ export class IdentityStore {
     return this.database.query("SELECT id, username, role, enabled, must_change AS mustChange FROM users ORDER BY username").all();
   }
 
+  /** Create a local user with a strong password hash and bounded role. */
+  async createUser(user) {
+    if (!user.username?.trim() || !user.password || !["administrator", "operator", "viewer"].includes(user.role)) throw new Error("username, password and supported role are required");
+    const hash = await Bun.password.hash(user.password, { algorithm: "argon2id" });
+    this.database.query("INSERT INTO users (username, password_hash, role, must_change) VALUES (?, ?, ?, 0)").run(user.username.trim(), hash, user.role);
+  }
+
+  /** Update a user's role or enabled state without permitting last-admin loss. */
+  updateUser(id, changes) {
+    const current = this.database.query("SELECT id, role, enabled FROM users WHERE id = ?").get(id);
+    if (!current) throw new Error("user not found");
+    const disablingAdmin = current.role === "administrator" && current.enabled && (changes.enabled === false || changes.role && changes.role !== "administrator");
+    const administrators = this.database.query("SELECT COUNT(*) AS count FROM users WHERE role = 'administrator' AND enabled = 1").get().count;
+    if (disablingAdmin && administrators < 2) throw new Error("the last administrator cannot be disabled or demoted");
+    const role = changes.role ?? current.role;
+    if (!["administrator", "operator", "viewer"].includes(role)) throw new Error("unsupported role");
+    this.database.query("UPDATE users SET role = ?, enabled = ? WHERE id = ?").run(role, changes.enabled === false ? 0 : 1, id);
+  }
+
   /** Return access groups without exposing credential material. */
   groups() {
     return this.database.query("SELECT id, name, role FROM groups ORDER BY name").all();
