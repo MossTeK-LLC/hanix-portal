@@ -72,7 +72,7 @@ export class IdentityStore {
 
   /** Return administrator records without password or session material. */
   users() {
-    return this.database.query("SELECT id, username, role, enabled, must_change AS mustChange FROM users ORDER BY username").all();
+    return this.database.query("SELECT users.id, users.username, users.role, users.enabled, users.must_change AS mustChange, COALESCE((SELECT group_concat(groups.name, ',') FROM memberships JOIN groups ON groups.id = memberships.group_id WHERE memberships.user_id = users.id), '') AS groups FROM users ORDER BY users.username").all();
   }
 
   /** Create a local user with a strong password hash and bounded role. */
@@ -92,17 +92,41 @@ export class IdentityStore {
     const role = changes.role ?? current.role;
     if (!["administrator", "operator", "viewer"].includes(role)) throw new Error("unsupported role");
     this.database.query("UPDATE users SET role = ?, enabled = ? WHERE id = ?").run(role, changes.enabled === false ? 0 : 1, id);
+    if (Array.isArray(changes.groupIds)) {
+      this.database.query("DELETE FROM memberships WHERE user_id = ?").run(id);
+      for (const groupId of changes.groupIds) this.database.query("INSERT OR IGNORE INTO memberships (user_id, group_id) VALUES (?, ?)").run(Number(id), Number(groupId));
+    }
   }
 
   /** Return access groups without exposing credential material. */
   groups() {
-    return this.database.query("SELECT id, name, role FROM groups ORDER BY name").all();
+    return this.database.query("SELECT groups.id, groups.name, groups.role, COALESCE((SELECT group_concat(users.username, ',') FROM memberships JOIN users ON users.id = memberships.user_id WHERE memberships.group_id = groups.id), '') AS members, COALESCE((SELECT group_concat(apps.name, ',') FROM app_groups JOIN apps ON apps.id = app_groups.app_id WHERE app_groups.group_id = groups.id), '') AS applications FROM groups ORDER BY groups.name").all();
   }
 
   /** Add one named access group with a constrained effective role. */
   addGroup(group) {
     if (!group.name?.trim() || !["administrator", "operator", "viewer"].includes(group.role)) throw new Error("group name and supported role are required");
     this.database.query("INSERT INTO groups (name, role) VALUES (?, ?)").run(group.name.trim(), group.role);
+  }
+
+  /** Replace a group's role and membership/grant selections atomically. */
+  updateGroup(id, group) {
+    const current = this.database.query("SELECT id FROM groups WHERE id = ?").get(id);
+    if (!current || !["administrator", "operator", "viewer"].includes(group.role)) throw new Error("group not found or unsupported role");
+    this.database.query("UPDATE groups SET name = ?, role = ? WHERE id = ?").run(String(group.name).trim(), group.role, id);
+    this.database.query("DELETE FROM memberships WHERE group_id = ?").run(id);
+    this.database.query("DELETE FROM app_groups WHERE group_id = ?").run(id);
+    for (const userId of group.userIds ?? []) this.database.query("INSERT OR IGNORE INTO memberships (user_id, group_id) VALUES (?, ?)").run(Number(userId), id);
+    for (const appId of group.appIds ?? []) this.database.query("INSERT OR IGNORE INTO app_groups (app_id, group_id) VALUES (?, ?)").run(Number(appId), id);
+  }
+
+  /** Remove a group only when it is not the bootstrap administrator group. */
+  deleteGroup(id) {
+    const group = this.database.query("SELECT name FROM groups WHERE id = ?").get(id);
+    if (!group || group.name === "administrators") throw new Error("protected or unknown group");
+    this.database.query("DELETE FROM memberships WHERE group_id = ?").run(id);
+    this.database.query("DELETE FROM app_groups WHERE group_id = ?").run(id);
+    this.database.query("DELETE FROM groups WHERE id = ?").run(id);
   }
 
   /** Return redacted administrative actions in newest-first order. */
@@ -125,5 +149,20 @@ export class IdentityStore {
       const record = this.database.query("SELECT id FROM groups WHERE name = ?").get(group);
       if (record) this.database.query("INSERT OR IGNORE INTO app_groups (app_id, group_id) VALUES (?, ?)").run(appId, record.id);
     }
+  }
+
+  /** Update a directory entry and its effective group grants. */
+  updateApp(id, app) {
+    const parsed = new URL(app.url);
+    if (!/^https?:$/.test(parsed.protocol) || !app.name?.trim()) throw new Error("application URL and name are required");
+    this.database.query("UPDATE apps SET name = ?, description = ?, url = ?, mode = ?, enabled = ? WHERE id = ?").run(app.name.trim(), app.description ?? "", parsed.toString(), app.mode === "embedded" ? "embedded" : "external", app.enabled === false ? 0 : 1, id);
+    this.database.query("DELETE FROM app_groups WHERE app_id = ?").run(id);
+    for (const groupId of app.groupIds ?? []) this.database.query("INSERT OR IGNORE INTO app_groups (app_id, group_id) VALUES (?, ?)").run(Number(id), Number(groupId));
+  }
+
+  /** Remove a directory entry and its grant edges. */
+  deleteApp(id) {
+    this.database.query("DELETE FROM app_groups WHERE app_id = ?").run(id);
+    this.database.query("DELETE FROM apps WHERE id = ?").run(id);
   }
 }

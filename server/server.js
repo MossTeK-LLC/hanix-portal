@@ -74,9 +74,17 @@ export async function createServer() {
         if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
         try { identity.updateUser(Number(url.pathname.split("/").pop()), await request.json()); identity.audit(session.username, "user.update"); return Response.json({ status: "updated" }); } catch (error) { return Response.json({ error: error.message }, { status: 400 }); }
       }
+      if (url.pathname.startsWith("/api/admin/groups/") && ["PATCH", "DELETE"].includes(request.method)) {
+        if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
+        try { const id = Number(url.pathname.split("/").pop()); if (request.method === "DELETE") identity.deleteGroup(id); else identity.updateGroup(id, await request.json()); identity.audit(session.username, `group.${request.method === "DELETE" ? "delete" : "update"}`); return Response.json({ status: "updated" }); } catch (error) { return Response.json({ error: error.message }, { status: 400 }); }
+      }
       if (url.pathname === "/api/admin/apps" && request.method === "POST") {
         if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
         try { identity.addApp(await request.json()); identity.audit(session.username, "application.create"); return Response.json({ status: "created" }, { status: 201 }); } catch (error) { return Response.json({ error: error.message }, { status: 400 }); }
+      }
+      if (url.pathname.startsWith("/api/admin/apps/") && ["PATCH", "DELETE"].includes(request.method)) {
+        if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
+        try { const id = Number(url.pathname.split("/").pop()); if (request.method === "DELETE") identity.deleteApp(id); else identity.updateApp(id, await request.json()); identity.audit(session.username, `application.${request.method === "DELETE" ? "delete" : "update"}`); return Response.json({ status: "updated" }); } catch (error) { return Response.json({ error: error.message }, { status: 400 }); }
       }
       if (url.pathname === "/api/admin/groups" && request.method === "GET") {
         if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
