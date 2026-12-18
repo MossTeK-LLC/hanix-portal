@@ -141,6 +141,7 @@ function startShell(user) {
     const result = await request("/api/status");
     const liveState = document.querySelector("#status-live-state");
     if (!result.response.ok) { if (liveState) liveState.textContent = "Telemetry unavailable; retaining the last observation and retrying."; return; }
+    window.hanixStatusAt = Date.now();
     if (liveState) liveState.textContent = `Live telemetry connected · observed ${new Date().toLocaleTimeString()}`;
     const target = document.querySelector("#snapshot");
     if (target) {
@@ -372,5 +373,9 @@ fetch("/api/me").then(async (response) => {
 setInterval(async () => {
   const target = document.querySelector("#snapshot");
   if (!target) return;
+  if (window.hanixStatusAt && Date.now() - window.hanixStatusAt > 6000) {
+    const liveState = document.querySelector("#status-live-state");
+    if (liveState) liveState.textContent = "Telemetry stale; retaining the last observation and retrying.";
+  }
   await window.hanixRefreshStatus?.();
 }, 3000);
