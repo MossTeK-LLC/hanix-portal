@@ -72,6 +72,7 @@ function startShell(user) {
     if (name === "status") refresh();
     if (name === "admin") loadAdmin();
     if (name === "home") loadApps();
+    if (name === "profile") document.querySelector("#profile-logout")?.addEventListener("click", () => document.querySelector("#logout").click());
   };
   const remember = (item) => {
     const key = "hanix-recent-apps";
