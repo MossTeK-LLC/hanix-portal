@@ -66,9 +66,12 @@ export async function createServer() {
         const verifier = randomValue();
         const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
         oidcStates.set(state, { providerId: provider.id, verifier, nonce, expiresAt: Date.now() + 300000 });
-        const authorize = new URL(`${provider.issuer}/authorize`);
-        authorize.search = new URLSearchParams({ response_type: "code", client_id: provider.client_id, redirect_uri: provider.redirect_uri, scope: "openid profile email", state, nonce, code_challenge: challenge, code_challenge_method: "S256" }).toString();
-        return Response.redirect(authorize);
+        try {
+          const discovery = await (await fetch(`${provider.issuer}/.well-known/openid-configuration`, { signal: AbortSignal.timeout(5000) })).json();
+          const authorize = new URL(discovery.authorization_endpoint);
+          authorize.search = new URLSearchParams({ response_type: "code", client_id: provider.client_id, redirect_uri: provider.redirect_uri, scope: "openid profile email", state, nonce, code_challenge: challenge, code_challenge_method: "S256" }).toString();
+          return Response.redirect(authorize);
+        } catch { return new Response("OIDC provider unavailable", { status: 503 }); }
       }
       if (url.pathname === "/api/oidc/callback" && request.method === "GET") {
         const state = oidcStates.get(url.searchParams.get("state"));
