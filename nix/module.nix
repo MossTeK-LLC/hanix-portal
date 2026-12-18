@@ -38,6 +38,7 @@ in {
         NoNewPrivileges = true;
         ProtectSystem = "strict";
         ProtectHome = true;
+        ReadWritePaths = [ (builtins.dirOf settings.databasePath) ];
       };
     };
   };
