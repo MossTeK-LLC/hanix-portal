@@ -60,11 +60,14 @@ async function resourceRecords(endpoint) {
     const records = new Map();
     for (const item of payload.kvs ?? []) {
       const key = atob(item.key ?? "");
-      if (!key.endsWith("/resources")) continue;
+      if (!key.endsWith("/resources") && !key.endsWith("/units/hanix-portal.service")) continue;
       const value = JSON.parse(atob(item.value ?? ""));
-      if (value.address) records.set(value.address, value);
+      const nodeId = key.split("/")[4];
+      const current = records.get(nodeId) ?? {};
+      if (key.endsWith("/resources")) records.set(nodeId, { ...current, ...value });
+      else records.set(nodeId, { ...current, unit: value });
     }
-    return records;
+    return new Map([...records.values()].filter((value) => value.address).map((value) => [value.address, value]));
   } catch { return new Map(); }
 }
 
