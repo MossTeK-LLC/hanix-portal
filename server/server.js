@@ -75,7 +75,7 @@ export async function createServer() {
         oidcStates.delete(url.searchParams.get("state"));
         if (!state || state.expiresAt < Date.now() || !url.searchParams.get("code")) return new Response("OIDC sign-in expired or failed", { status: 400 });
         const provider = identity.provider(state.providerId);
-        const secret = provider && process.env[provider.secret_ref];
+          const secret = provider && (process.env[provider.secret_ref] ?? (provider.secret_ref.startsWith("file:") ? await Bun.file(provider.secret_ref.slice(5)).text() : null))?.trim();
         if (!provider || !secret) return new Response("OIDC provider is unavailable", { status: 503 });
         try {
           const discovery = await (await fetch(`${provider.issuer}/.well-known/openid-configuration`, { signal: AbortSignal.timeout(5000) })).json();

@@ -11,6 +11,7 @@ in {
     databasePath = lib.mkOption { type = lib.types.str; default = "/var/lib/hanix-portal/portal.db"; };
     user = lib.mkOption { type = lib.types.str; default = "hanix-portal"; };
     group = lib.mkOption { type = lib.types.str; default = "hanix-portal"; };
+    oidcSecretFile = lib.mkOption { type = lib.types.nullOr lib.types.path; default = null; };
     bootstrap = lib.mkOption { type = lib.types.bool; default = false; description = "Enable one-time admin/admin bootstrap for an isolated trusted install."; };
   };
   config = lib.mkIf settings.enable {
@@ -39,6 +40,7 @@ in {
         ProtectSystem = "strict";
         ProtectHome = true;
         ReadWritePaths = [ (builtins.dirOf settings.databasePath) ];
+        LoadCredential = lib.optional (settings.oidcSecretFile != null) "hanix-oidc:${settings.oidcSecretFile}";
       };
     };
   };
