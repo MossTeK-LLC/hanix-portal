@@ -17,10 +17,10 @@ function randomValue() {
 function record(snapshot) {
   const measured = (snapshot.nodes || []).filter((node) => Number.isFinite(node.cpuPercent));
   const average = (key) => {
-    const values = measured.map((node) => Number(node[key])).filter(Number.isFinite);
+    const values = measured.map((node) => key === "networkReceived" ? Number(node.network?.bytesReceived) : key === "networkSent" ? Number(node.network?.bytesSent) : Number(node[key])).filter(Number.isFinite);
     return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
   };
-  history.push({ observedAt: new Date().toISOString(), state: snapshot.state, members: snapshot.etcd?.members?.length ?? 0, cpuPercent: average("cpuPercent"), memoryBytes: average("memoryBytes"), diskBytes: average("diskBytes") });
+  history.push({ observedAt: new Date().toISOString(), state: snapshot.state, members: snapshot.etcd?.members?.length ?? 0, cpuPercent: average("cpuPercent"), memoryBytes: average("memoryBytes"), diskBytes: average("diskBytes"), networkReceived: average("network.bytesReceived"), networkSent: average("network.bytesSent") });
   if (history.length > 120) history.shift();
   return snapshot;
 }
