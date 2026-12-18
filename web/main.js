@@ -53,6 +53,15 @@ function renderPasswordChange() {
     });
 }
 
+function formatBytes(value) {
+  if (!Number.isFinite(value)) return "unknown";
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let amount = value;
+  let unit = 0;
+  while (amount >= 1024 && unit < units.length - 1) { amount /= 1024; unit += 1; }
+  return `${amount.toFixed(unit ? 1 : 0)} ${units[unit]}`;
+}
+
 function startShell(user) {
   app.innerHTML = `<aside class="sidebar"><div class="brand"><span>H</span><strong>HaNix</strong><button id="collapse" aria-label="Collapse sidebar" title="Collapse sidebar">‹</button></div><nav aria-label="Primary navigation"><button class="active" data-view="home" title="Home">⌂ <span>Home</span></button><button data-view="status" title="Cluster status">▦ <span>Cluster status</span></button>${user.role === "administrator" ? '<button data-view="admin" title="Administration">⚙ <span>Administration</span></button>' : ""}<div id="apps-nav"></div></nav><div class="account"><button id="theme" aria-label="Toggle theme" title="Toggle theme">◐ <span>Theme</span></button><button id="profile" aria-label="Open profile" title="Open profile">◯ <span>${user.username}</span></button><button id="logout" aria-label="Sign out" title="Sign out">↪ <span>Sign out</span></button></div></aside><main class="workspace"><section id="view"></section><section id="apps" hidden></section></main>`;
   const view = document.querySelector("#view");
@@ -134,7 +143,7 @@ function startShell(user) {
     if (target) {
       target.textContent = JSON.stringify(result.body, null, 2);
       const cards = document.querySelector("#status-cards");
-      if (cards) cards.replaceChildren(...(result.body.nodes || []).map((node) => { const card = document.createElement("button"); card.type = "button"; card.className = `status-card ${node.state}`; card.setAttribute("aria-expanded", "false"); card.innerHTML = `<strong></strong><span></span><small hidden></small>`; card.querySelector("strong").textContent = node.endpoint; card.querySelector("span").textContent = node.state; card.querySelector("small").textContent = `Source: ${node.source || "unknown"}. CPU, memory, disk, network, uptime and systemd details: unavailable from the current observation source.`; card.addEventListener("click", () => { const expanded = card.getAttribute("aria-expanded") === "true"; card.setAttribute("aria-expanded", String(!expanded)); card.querySelector("small").hidden = expanded; }); return card; }));
+      if (cards) cards.replaceChildren(...(result.body.nodes || []).map((node) => { const card = document.createElement("button"); card.type = "button"; card.className = `status-card ${node.state}`; card.setAttribute("aria-expanded", "false"); card.innerHTML = `<strong></strong><span></span><small hidden></small>`; card.querySelector("strong").textContent = node.endpoint; card.querySelector("span").textContent = node.state; const metrics = node.cpuPercent == null ? "CPU unavailable" : `CPU ${node.cpuPercent.toFixed(1)}% · memory available ${formatBytes(node.memoryBytes)} · disk free ${formatBytes(node.diskBytes)}`; card.querySelector("small").textContent = `Source: ${node.source || "unknown"}. ${metrics}. Network, uptime and systemd details remain unavailable from the current observation source.`; card.addEventListener("click", () => { const expanded = card.getAttribute("aria-expanded") === "true"; card.setAttribute("aria-expanded", String(!expanded)); card.querySelector("small").hidden = expanded; }); return card; }));
       const infra = document.querySelector("#infra-cards");
       if (infra) {
         const members = result.body.etcd?.members || [];
