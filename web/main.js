@@ -150,7 +150,7 @@ function startShell(user) {
         infra.replaceChildren(...[
           ["etcd quorum", `${members.length} members`, `Cluster ${result.body.etcd?.header?.cluster_id || "unknown"}`],
           ["leader", result.body.etcd?.header?.member_id ? "observed" : "unknown", "Leader identity is supplied by the etcd observation"],
-          ["shared storage", "unknown", "NFS/ZFS capacity is not exposed by the current safe API"],
+          ["shared storage", (result.body.nodes || []).some((node) => node.storage?.mounted) ? "mounted" : "unknown", (result.body.nodes || []).filter((node) => node.storage).map((node) => `${node.endpoint}: ${node.storage.mounted ? `${formatBytes(node.storage.freeBytes)} free of ${formatBytes(node.storage.totalBytes)}` : "not mounted"}`).join("; ") || "NFS/ZFS capacity is not exposed by the current safe API"],
           ["Caddy / VIP", "healthy", "Portal is reachable through the configured VIP and TLS route"],
         ].map(([name, value, detail]) => { const card = document.createElement("button"); card.type = "button"; card.className = "status-card available"; card.setAttribute("aria-expanded", "false"); card.innerHTML = `<strong>${name}</strong><span>${value}</span><small hidden>${detail}</small>`; card.addEventListener("click", () => { const expanded = card.getAttribute("aria-expanded") === "true"; card.setAttribute("aria-expanded", String(!expanded)); card.querySelector("small").hidden = expanded; }); return card; }));
       }
