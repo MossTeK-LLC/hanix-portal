@@ -26,6 +26,7 @@ test("bootstraps admin and requires password change", async () => {
     expect(users.status).toBe(403);
     const changed = await fetch(`http://localhost:${server.port}/api/password`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ password: "a-secure-test-password" }) });
     expect(changed.status).toBe(200);
+    expect((await fetch(`http://localhost:${server.port}/api/apps/999/frame`, { headers: { cookie } })).status).toBe(403);
     const crossOrigin = await fetch(`http://localhost:${server.port}/api/admin/groups`, { method: "POST", headers: { cookie, origin: "https://attacker.invalid", "content-type": "application/json" }, body: JSON.stringify({ name: "blocked", role: "viewer" }) });
     expect(crossOrigin.status).toBe(403);
     const groups = await fetch(`http://localhost:${server.port}/api/admin/groups`, { headers: { cookie } });
@@ -48,6 +49,8 @@ test("bootstraps admin and requires password change", async () => {
     expect(application.status).toBe(201);
     const visible = await fetch(`http://localhost:${server.port}/api/apps`, { headers: { cookie } });
     expect((await visible.json()).length).toBe(1);
+    expect((await fetch(`http://localhost:${server.port}/api/logout`, { method: "POST", headers: { cookie } })).status).toBe(200);
+    expect((await fetch(`http://localhost:${server.port}/api/me`, { headers: { cookie } })).status).toBe(401);
   } finally {
     server.stop();
     delete process.env.HANIX_PORTAL_BOOTSTRAP;
