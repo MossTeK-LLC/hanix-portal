@@ -32,7 +32,7 @@ in {
           "HANIX_PORTAL_DB=${settings.databasePath}"
           "HANIX_PORTAL_BOOTSTRAP=${if settings.bootstrap then "true" else "false"}"
           "HANIX_PORTAL_PASSWORD_FILE=/var/lib/hanix-portal/password.hash"
-          "HANIX_REGISTRY_APPS=${settings.registryApps}"
+          "HANIX_REGISTRY_APPS_B64=${settings.registryApps}"
         ];
         User = settings.user;
         Group = settings.group;

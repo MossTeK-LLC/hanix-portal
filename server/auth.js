@@ -15,7 +15,8 @@ export class IdentityStore {
     try { this.database.run("ALTER TABLE apps ADD COLUMN source TEXT NOT NULL DEFAULT 'custom'"); } catch {}
     try { this.database.run("ALTER TABLE apps ADD COLUMN icon TEXT NOT NULL DEFAULT 'grid'"); } catch {}
     try { this.database.run("ALTER TABLE apps ADD COLUMN monitor INTEGER NOT NULL DEFAULT 0"); } catch {}
-    this.seedRegistryApps(process.env.HANIX_REGISTRY_APPS);
+    const registryApps = process.env.HANIX_REGISTRY_APPS_B64 ? Buffer.from(process.env.HANIX_REGISTRY_APPS_B64, "base64").toString("utf8") : process.env.HANIX_REGISTRY_APPS;
+    this.seedRegistryApps(registryApps);
     this.database.run("CREATE TABLE IF NOT EXISTS memberships (user_id INTEGER NOT NULL, group_id INTEGER NOT NULL, UNIQUE(user_id, group_id))");
     this.database.run("CREATE TABLE IF NOT EXISTS app_groups (app_id INTEGER NOT NULL, group_id INTEGER NOT NULL, UNIQUE(app_id, group_id))");
     this.database.run("CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, created_at INTEGER NOT NULL)");
