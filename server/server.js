@@ -35,12 +35,37 @@ async function snapshot() {
         const etcd = await response.json();
         const members = etcd.members ?? [];
         const observed = members.flatMap((member) => [...(member.clientURLs ?? []), ...(member.peerURLs ?? [])]);
-        const liveNodes = nodes.map((node) => ({ ...node, state: observed.some((url) => url.includes(node.endpoint)) ? "available" : node.state, source: observed.some((url) => url.includes(node.endpoint)) ? "etcd" : "unobserved" }));
+        const resources = await resourceRecords(endpoint);
+        const liveNodes = nodes.map((node) => {
+          const resource = resources.get(node.endpoint) ?? {};
+          const online = observed.some((url) => url.includes(node.endpoint));
+          return { ...node, ...resource, state: online ? "available" : node.state, source: online ? "etcd" : "unobserved" };
+        });
         return record({ state: "available", nodes: liveNodes, etcd });
       }
     } catch {}
   }
   return record({ state: "unknown", nodes, reason: "cluster telemetry unavailable" });
+}
+
+async function resourceRecords(endpoint) {
+  try {
+    const prefix = btoa("/hanix/v1/nodes/");
+    const response = await fetch(`http://${endpoint}:2379/v3/kv/range`, {
+      signal: AbortSignal.timeout(1500), method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ key: prefix, range_end: btoa("/hanix/v1/nodes0") }),
+    });
+    if (!response.ok) return new Map();
+    const payload = await response.json();
+    const records = new Map();
+    for (const item of payload.kvs ?? []) {
+      const key = atob(item.key ?? "");
+      if (!key.endsWith("/resources")) continue;
+      const value = JSON.parse(atob(item.value ?? ""));
+      if (value.address) records.set(value.address, value);
+    }
+    return records;
+  } catch { return new Map(); }
 }
 
 /** Create the Bun HTTP application. */
