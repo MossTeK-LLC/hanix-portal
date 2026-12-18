@@ -22,6 +22,7 @@ in {
       description = "HaNix portal";
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
+      requiresMountsFor = [ settings.databasePath ];
       serviceConfig = {
         ExecStart = lib.concatStringsSep " " ([ "${settings.package}/bin/hanix-portal" "--host" settings.host "--port" (toString settings.port) ] ++ lib.concatMap (endpoint: [ "--endpoint" endpoint ]) settings.endpoints);
         EnvironmentFile = settings.tokenFile;
@@ -36,7 +37,6 @@ in {
         ];
         User = settings.user;
         Group = settings.group;
-        RequiresMountsFor = [ settings.databasePath ];
         Restart = "on-failure";
         NoNewPrivileges = true;
         ProtectSystem = "strict";
