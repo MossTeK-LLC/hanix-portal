@@ -142,7 +142,32 @@ function startShell(user) {
       if (target)
         target.textContent = JSON.stringify(records[index].body, null, 2);
     });
+    const actionList = (id, entries, label, endpoint, method = "PATCH") => {
+      const target = document.querySelector(`#${id}`);
+      if (!target || !Array.isArray(entries)) return;
+      target.parentElement.querySelectorAll(".admin-actions").forEach((item) => item.remove());
+      const actions = document.createElement("div");
+      actions.className = "admin-actions";
+      entries.forEach((entry) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = `${label}: ${entry.name || entry.username}`;
+        button.addEventListener("click", async () => {
+          if (method === "DELETE" && !window.confirm(`Delete ${entry.name || entry.username}?`)) return;
+          const payload = method === "PATCH" ? { enabled: !Boolean(entry.enabled) } : undefined;
+          const result = await request(`${endpoint}/${entry.id}`, { method, headers: payload ? { "content-type": "application/json" } : undefined, body: payload ? JSON.stringify(payload) : undefined });
+          feedback.textContent = result.response.ok ? "Change saved." : result.body.error || "Unable to save.";
+          if (result.response.ok) loadAdmin();
+        });
+        actions.append(button);
+      });
+      target.after(actions);
+    };
+    actionList("users", records[0].body, "Toggle", "/api/admin/users");
+    actionList("groups", records[1].body.filter((group) => group.name !== "administrators"), "Delete", "/api/admin/groups", "DELETE");
+    actionList("admin-apps", records[2].body, "Delete", "/api/admin/apps", "DELETE");
     const feedback = document.querySelector("#admin-feedback");
+    document.querySelector("#provider-form")?.remove();
     const providerForm = document.createElement("form");
     providerForm.id = "provider-form";
     providerForm.innerHTML = '<h2>Identity provider</h2><label>Name<input name="name" required></label><label>Issuer URL<input name="issuer" type="url" required></label><label>Client ID<input name="client_id" required></label><label>Redirect URI<input name="redirect_uri" type="url" required></label><label>SOPS secret reference<input name="secret_ref" required></label><label><input name="enabled" type="checkbox"> Enabled</label><button>Save provider</button><pre id="providers">Loading…</pre>';
