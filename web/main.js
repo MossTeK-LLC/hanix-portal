@@ -104,6 +104,7 @@ function startShell(user) {
           (entry.toolbar.querySelector(".frame-status").textContent =
             "Connected"),
       );
+      frame.addEventListener("error", () => { entry.toolbar.querySelector(".frame-status").textContent = "Unavailable"; });
       entry.toolbar
         .querySelector(".frame-reload")
         .addEventListener("click", () => {
