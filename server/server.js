@@ -140,7 +140,13 @@ export async function createServer() {
         const item = identity.app(session, url.pathname.split("/").at(-2));
         if (!item || item.mode !== "embedded") return Response.json({ error: "application access denied" }, { status: 403 });
         try {
-          const upstream = await fetch(item.url, { signal: AbortSignal.timeout(5000) });
+          const target = new URL(item.url);
+          if (target.hostname === "hanix.mossmsp.com") {
+            target.protocol = "http:";
+            target.hostname = "127.0.0.1";
+            target.port = String(process.env.HANIX_PORTAL_PORT ?? 8080);
+          }
+          const upstream = await fetch(target, { signal: AbortSignal.timeout(5000) });
           const headers = new Headers(upstream.headers);
           headers.delete("set-cookie");
           headers.set("content-security-policy", "frame-ancestors 'self'");
