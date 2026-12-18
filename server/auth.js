@@ -19,6 +19,10 @@ export class IdentityStore {
     this.seedRegistryApps(registryApps);
     this.database.run("CREATE TABLE IF NOT EXISTS memberships (user_id INTEGER NOT NULL, group_id INTEGER NOT NULL, UNIQUE(user_id, group_id))");
     this.database.run("CREATE TABLE IF NOT EXISTS app_groups (app_id INTEGER NOT NULL, group_id INTEGER NOT NULL, UNIQUE(app_id, group_id))");
+    // The registry is the only durable application directory source. Remove
+    // legacy portal-local/demo entries left by earlier development builds.
+    this.database.run("DELETE FROM app_groups WHERE app_id IN (SELECT id FROM apps WHERE source != 'hanix-registry')");
+    this.database.run("DELETE FROM apps WHERE source != 'hanix-registry'");
     this.database.run("CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, created_at INTEGER NOT NULL)");
     this.database.run("CREATE TABLE IF NOT EXISTS providers (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, issuer TEXT NOT NULL, client_id TEXT NOT NULL, redirect_uri TEXT NOT NULL, secret_ref TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0)");
     this.database.run("CREATE TABLE IF NOT EXISTS external_identities (issuer TEXT NOT NULL, subject TEXT NOT NULL, user_id INTEGER NOT NULL, UNIQUE(issuer, subject))");
