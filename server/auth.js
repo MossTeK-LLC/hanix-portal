@@ -111,6 +111,14 @@ export class IdentityStore {
     return this.database.query("SELECT DISTINCT apps.id, apps.name, apps.description, apps.url, apps.mode, apps.source, apps.icon, apps.monitor, apps.enabled FROM apps JOIN app_groups ON app_groups.app_id = apps.id JOIN memberships ON memberships.group_id = app_groups.group_id JOIN users ON users.id = memberships.user_id WHERE apps.enabled = 1 AND users.username = ? ORDER BY apps.name").all(session.username);
   }
 
+  /** Resolve one application only when the current session has its grant. */
+  app(session, id) {
+    const record = this.database.query("SELECT id, name, description, url, mode, source, icon, monitor, enabled FROM apps WHERE id = ? AND enabled = 1").get(Number(id));
+    if (!record) return null;
+    if (session.role === "administrator") return record;
+    return this.database.query("SELECT 1 FROM app_groups JOIN memberships ON memberships.group_id = app_groups.group_id JOIN users ON users.id = memberships.user_id WHERE app_groups.app_id = ? AND users.id = (SELECT id FROM users WHERE username = ?)").get(record.id, session.username) ? record : null;
+  }
+
   /** Return administrator records without password or session material. */
   users() {
     return this.database.query("SELECT users.id, users.username, users.role, users.enabled, users.must_change AS mustChange, COALESCE((SELECT group_concat(groups.name, ',') FROM memberships JOIN groups ON groups.id = memberships.group_id WHERE memberships.user_id = users.id), '') AS groups FROM users ORDER BY users.username").all();

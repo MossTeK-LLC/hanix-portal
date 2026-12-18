@@ -90,7 +90,7 @@ function startShell(user) {
     let entry = opened.get(item.id);
     if (!entry) {
       const frame = document.createElement("iframe");
-      frame.src = item.url;
+      frame.src = `/api/apps/${item.id}/frame`;
       frame.title = item.name;
       frame.className = "app-frame";
       frame.dataset.appId = item.id;
