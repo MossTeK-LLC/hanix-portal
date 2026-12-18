@@ -125,7 +125,14 @@ function startShell(user) {
       target.textContent = JSON.stringify(result.body, null, 2);
       let cards = document.querySelector("#status-cards");
       if (!cards) { cards = document.createElement("div"); cards.id = "status-cards"; cards.className = "status-grid"; target.parentElement.before(cards); }
-      cards.replaceChildren(...(result.body.nodes || []).map((node) => { const card = document.createElement("article"); card.className = `status-card ${node.state}`; card.innerHTML = `<strong></strong><span></span>`; card.querySelector("strong").textContent = node.endpoint; card.querySelector("span").textContent = node.state; return card; }));
+      cards.replaceChildren(...(result.body.nodes || []).map((node) => { const card = document.createElement("button"); card.type = "button"; card.className = `status-card ${node.state}`; card.setAttribute("aria-expanded", "false"); card.innerHTML = `<strong></strong><span></span><small hidden>Telemetry source currently reports ${node.state}; detailed host metrics are unavailable.</small>`; card.querySelector("strong").textContent = node.endpoint; card.querySelector("span").textContent = node.state; card.addEventListener("click", () => { const expanded = card.getAttribute("aria-expanded") === "true"; card.setAttribute("aria-expanded", String(!expanded)); card.querySelector("small").hidden = expanded; }); return card; }));
+      const graph = document.querySelector("#status-history") || Object.assign(document.createElement("div"), { id: "status-history", className: "history" });
+      if (!graph.parentElement) target.parentElement.after(graph);
+      const history = await request("/api/status/history?limit=30");
+      graph.innerHTML = `<label>History window<select id="history-limit"><option value="10">10 observations</option><option value="30" selected>30 observations</option><option value="60">60 observations</option></select></label><div class="history-bars" aria-label="Cluster observation history"></div>`;
+      const bars = graph.querySelector(".history-bars");
+      (history.body || []).forEach((sample) => { const bar = document.createElement("span"); bar.className = sample.state; bar.title = `${sample.observedAt}: ${sample.state}, ${sample.members} etcd members`; bars.append(bar); });
+      graph.querySelector("select").addEventListener("change", async (event) => { const latest = await request(`/api/status/history?limit=${event.target.value}`); bars.replaceChildren(...(latest.body || []).map((sample) => Object.assign(document.createElement("span"), { className: sample.state, title: `${sample.observedAt}: ${sample.state}, ${sample.members} etcd members` }))); });
     }
   }
   async function loadAdmin() {

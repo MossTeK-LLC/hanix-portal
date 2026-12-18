@@ -5,6 +5,13 @@ import { IdentityStore } from "./auth.js";
 
 const root = new URL("../dist/", import.meta.url);
 const endpoints = (process.env.HANIX_PORTAL_ENDPOINTS ?? "127.0.0.1").split(",");
+const history = [];
+
+function record(snapshot) {
+  history.push({ observedAt: new Date().toISOString(), state: snapshot.state, members: snapshot.etcd?.members?.length ?? 0 });
+  if (history.length > 120) history.shift();
+  return snapshot;
+}
 
 /** Read the current cluster snapshot from the existing etcd HTTP boundary. */
 async function snapshot() {
@@ -17,10 +24,10 @@ async function snapshot() {
         headers: { "content-type": "application/json" },
         body: "{}",
       });
-      if (response.ok) return { state: "available", nodes, etcd: await response.json() };
+      if (response.ok) return record({ state: "available", nodes, etcd: await response.json() });
     } catch {}
   }
-  return { state: "unknown", nodes, reason: "cluster telemetry unavailable" };
+  return record({ state: "unknown", nodes, reason: "cluster telemetry unavailable" });
 }
 
 /** Create the Bun HTTP application. */
@@ -72,6 +79,10 @@ export async function createServer() {
       if (url.pathname === "/api/status") {
         if (!session || session.must_change) return Response.json({ error: "authentication required" }, { status: 401 });
         return Response.json(await snapshot());
+      }
+      if (url.pathname === "/api/status/history" && request.method === "GET") {
+        if (!session || session.must_change) return Response.json({ error: "authentication required" }, { status: 401 });
+        return Response.json(history.slice(-Math.min(Number(url.searchParams.get("limit") || 30), 120)));
       }
       if (url.pathname === "/api/apps" && request.method === "GET") {
         if (!session || session.must_change) return Response.json({ error: "authentication required" }, { status: 401 });
