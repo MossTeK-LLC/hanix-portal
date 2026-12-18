@@ -229,6 +229,16 @@ function startShell(user) {
           .querySelector(`[data-app="${item.id}"]`)
           ?.addEventListener("click", () => openApp(item)),
       );
+      const recent = JSON.parse(localStorage.getItem("hanix-recent-apps") || "[]").filter((item) => directory.some((current) => current.id === item.id));
+      if (recent.length) {
+        const heading = document.createElement("p");
+        heading.className = "eyebrow recent-heading";
+        heading.textContent = "RECENTLY OPENED";
+        const list = document.createElement("div");
+        list.className = "app-grid recent-apps";
+        recent.forEach((item) => { const tile = document.createElement("button"); tile.className = "app-tile"; tile.innerHTML = `<strong></strong><small></small>`; tile.querySelector("strong").textContent = item.name; tile.querySelector("small").textContent = "Resume session"; tile.addEventListener("click", () => openApp(item)); list.append(tile); });
+        home.before(heading, list);
+      }
     }
   }
   const setCollapsed = (value) => {
