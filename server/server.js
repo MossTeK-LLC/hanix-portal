@@ -8,12 +8,7 @@ const endpoints = (process.env.HANIX_PORTAL_ENDPOINTS ?? "127.0.0.1").split(",")
 
 /** Read the current cluster snapshot from the existing etcd HTTP boundary. */
 async function snapshot() {
-  const nodes = await Promise.all(endpoints.filter((endpoint) => endpoint !== "127.0.0.1").map(async (endpoint) => {
-    try {
-      const response = await fetch(`http://${endpoint}:8080/health`, { signal: AbortSignal.timeout(700) });
-      return { endpoint, state: response.ok ? "available" : "degraded" };
-    } catch { return { endpoint, state: "unknown" }; }
-  }));
+  const nodes = endpoints.map((endpoint) => ({ endpoint, state: "unknown" }));
   for (const endpoint of endpoints) {
     try {
       const response = await fetch(`http://${endpoint}:2379/v3/cluster/member/list`, {
