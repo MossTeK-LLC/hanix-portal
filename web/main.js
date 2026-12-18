@@ -171,6 +171,7 @@ function startShell(user) {
       graph.querySelector("#history-limit").onchange = async (event) => drawHistory((await request(`/api/status/history?limit=${event.target.value}`)).body);
     }
   }
+  window.hanixRefreshStatus = refresh;
   async function loadAdmin() {
     const records = await Promise.all(
       [
@@ -368,7 +369,5 @@ fetch("/api/me").then(async (response) => {
 setInterval(async () => {
   const target = document.querySelector("#snapshot");
   if (!target) return;
-  const result = await request("/api/status");
-  if (result.response.ok)
-    target.textContent = JSON.stringify(result.body, null, 2);
+  await window.hanixRefreshStatus?.();
 }, 3000);
