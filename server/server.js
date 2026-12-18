@@ -6,6 +6,13 @@ import { IdentityStore } from "./auth.js";
 const root = new URL("../dist/", import.meta.url);
 const endpoints = (process.env.HANIX_PORTAL_ENDPOINTS ?? "127.0.0.1").split(",");
 const history = [];
+const oidcStates = new Map();
+
+function randomValue() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
 
 function record(snapshot) {
   history.push({ observedAt: new Date().toISOString(), state: snapshot.state, members: snapshot.etcd?.members?.length ?? 0 });
@@ -50,6 +57,37 @@ export async function createServer() {
       if (protectedWrite && origin && origin !== url.origin) return Response.json({ error: "cross-origin request denied" }, { status: 403 });
       const session = identity.session(request.headers.get("cookie")?.match(/hanix_session=([^;]+)/)?.[1]);
       if (url.pathname === "/health") return Response.json({ status: "ok" });
+      if (url.pathname === "/api/providers" && request.method === "GET") return Response.json(identity.providers().filter((provider) => provider.enabled).map(({ id, name }) => ({ id, name })));
+      if (url.pathname.startsWith("/api/oidc/") && url.pathname.endsWith("/start") && request.method === "GET") {
+        const provider = identity.provider(Number(url.pathname.split("/").at(-2)));
+        if (!provider) return Response.json({ error: "provider unavailable" }, { status: 404 });
+        const state = randomValue();
+        const nonce = randomValue();
+        const verifier = randomValue();
+        const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+        oidcStates.set(state, { providerId: provider.id, verifier, nonce, expiresAt: Date.now() + 300000 });
+        const authorize = new URL(`${provider.issuer}/authorize`);
+        authorize.search = new URLSearchParams({ response_type: "code", client_id: provider.client_id, redirect_uri: provider.redirect_uri, scope: "openid profile email", state, nonce, code_challenge: challenge, code_challenge_method: "S256" }).toString();
+        return Response.redirect(authorize);
+      }
+      if (url.pathname === "/api/oidc/callback" && request.method === "GET") {
+        const state = oidcStates.get(url.searchParams.get("state"));
+        oidcStates.delete(url.searchParams.get("state"));
+        if (!state || state.expiresAt < Date.now() || !url.searchParams.get("code")) return new Response("OIDC sign-in expired or failed", { status: 400 });
+        const provider = identity.provider(state.providerId);
+        const secret = provider && process.env[provider.secret_ref];
+        if (!provider || !secret) return new Response("OIDC provider is unavailable", { status: 503 });
+        try {
+          const discovery = await (await fetch(`${provider.issuer}/.well-known/openid-configuration`, { signal: AbortSignal.timeout(5000) })).json();
+          const tokenResponse = await fetch(discovery.token_endpoint, { method: "POST", signal: AbortSignal.timeout(5000), headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "authorization_code", code: url.searchParams.get("code"), redirect_uri: provider.redirect_uri, client_id: provider.client_id, client_secret: secret, code_verifier: state.verifier }).toString() });
+          if (!tokenResponse.ok) return new Response("OIDC token exchange failed", { status: 401 });
+          const token = await tokenResponse.json();
+          const claims = await (await fetch(discovery.userinfo_endpoint, { headers: { authorization: `Bearer ${token.access_token}` }, signal: AbortSignal.timeout(5000) })).json();
+          if (!claims.sub || (claims.iss && claims.iss !== provider.issuer)) return new Response("OIDC claims rejected", { status: 401 });
+          const result = await identity.externalLogin(provider.issuer, claims.sub, claims.preferred_username || claims.email || claims.name);
+          return new Response(null, { status: 302, headers: { location: "/", "set-cookie": `hanix_session=${result.token}; HttpOnly; SameSite=Strict; Secure; Path=/` } });
+        } catch { return new Response("OIDC provider unavailable", { status: 503 }); }
+      }
       if (url.pathname === "/api/login" && request.method === "POST") {
         const credentials = await request.json();
         const result = await identity.login(credentials.username, credentials.password);

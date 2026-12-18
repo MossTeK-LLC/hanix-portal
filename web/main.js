@@ -25,6 +25,14 @@ function renderLogin(message = "") {
       if (identity.body.mustChange) return renderPasswordChange();
       startShell(identity.body);
     });
+  request("/api/providers").then((result) => {
+    if (!result.response.ok || !result.body.length) return;
+    const form = document.querySelector("#login-form");
+    const section = document.createElement("div");
+    section.className = "provider-login";
+    result.body.forEach((provider) => { const link = document.createElement("a"); link.href = `/api/oidc/${provider.id}/start`; link.textContent = `Continue with ${provider.name}`; section.append(link); });
+    form.after(section);
+  });
 }
 
 function renderPasswordChange() {

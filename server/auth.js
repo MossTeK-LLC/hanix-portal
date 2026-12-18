@@ -14,6 +14,7 @@ export class IdentityStore {
     this.database.run("CREATE TABLE IF NOT EXISTS app_groups (app_id INTEGER NOT NULL, group_id INTEGER NOT NULL, UNIQUE(app_id, group_id))");
     this.database.run("CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, created_at INTEGER NOT NULL)");
     this.database.run("CREATE TABLE IF NOT EXISTS providers (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, issuer TEXT NOT NULL, client_id TEXT NOT NULL, redirect_uri TEXT NOT NULL, secret_ref TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0)");
+    this.database.run("CREATE TABLE IF NOT EXISTS external_identities (issuer TEXT NOT NULL, subject TEXT NOT NULL, user_id INTEGER NOT NULL, UNIQUE(issuer, subject))");
   }
 
   /** Create the isolated-install administrator exactly once when enabled. */
@@ -43,6 +44,24 @@ export class IdentityStore {
     this.database.query("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)").run(token, user.id, Date.now() + 8 * 60 * 60 * 1000);
     this.audit(user.username, "login.success");
     return { token, mustChange: Boolean(user.must_change), username: user.username, role: user.role };
+  }
+
+  /** Resolve an OIDC subject to one local account and issue a native session. */
+  async externalLogin(issuer, subject, preferredName) {
+    let identity = this.database.query("SELECT users.* FROM external_identities JOIN users ON users.id = external_identities.user_id WHERE external_identities.issuer = ? AND external_identities.subject = ? AND users.enabled = 1").get(issuer, subject);
+    if (!identity) {
+      const base = String(preferredName || `oidc-${subject}`).toLowerCase().replace(/[^a-z0-9._-]/g, "-").slice(0, 40) || `oidc-${subject}`;
+      let username = base;
+      let suffix = 1;
+      while (this.database.query("SELECT 1 FROM users WHERE username = ?").get(username)) username = `${base}-${suffix++}`;
+      const created = this.database.query("INSERT INTO users (username, password_hash, role, enabled, must_change) VALUES (?, ?, 'viewer', 1, 0)").run(username, await Bun.password.hash(crypto.randomUUID(), { algorithm: "argon2id" }));
+      this.database.query("INSERT INTO external_identities (issuer, subject, user_id) VALUES (?, ?, ?)").run(issuer, subject, created.lastInsertRowid);
+      identity = this.database.query("SELECT * FROM users WHERE id = ?").get(created.lastInsertRowid);
+    }
+    const token = crypto.randomUUID();
+    this.database.query("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)").run(token, identity.id, Date.now() + 8 * 60 * 60 * 1000);
+    this.audit(identity.username, "login.oidc");
+    return { token, mustChange: false, username: identity.username, role: identity.role };
   }
 
   /** Resolve a non-revoked, unexpired session token. */
@@ -179,6 +198,11 @@ export class IdentityStore {
   /** Return OIDC metadata without ever returning a client secret. */
   providers() {
     return this.database.query("SELECT id, name, issuer, client_id, redirect_uri, secret_ref, enabled FROM providers ORDER BY name").all();
+  }
+
+  /** Return one provider configuration for the OIDC boundary. */
+  provider(id) {
+    return this.database.query("SELECT id, name, issuer, client_id, redirect_uri, secret_ref, enabled FROM providers WHERE id = ? AND enabled = 1").get(id) ?? null;
   }
 
   /** Validate and persist an OIDC provider's non-secret configuration. */

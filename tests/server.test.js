@@ -30,6 +30,12 @@ test("bootstraps admin and requires password change", async () => {
     expect(crossOrigin.status).toBe(403);
     const groups = await fetch(`http://localhost:${server.port}/api/admin/groups`, { headers: { cookie } });
     expect(groups.status).toBe(200);
+    const provider = await fetch(`http://localhost:${server.port}/api/admin/providers`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ name: "Test IdP", issuer: "https://idp.example.test", client_id: "client", redirect_uri: "https://portal.example.test/api/oidc/callback", secret_ref: "OIDC_TEST_SECRET", enabled: true }) });
+    expect(provider.status).toBe(200);
+    const providers = await fetch(`http://localhost:${server.port}/api/providers`);
+    expect((await providers.json()).length).toBe(1);
+    const start = await fetch(`http://localhost:${server.port}/api/oidc/1/start`, { redirect: "manual" });
+    expect(start.status).toBe(302);
     const created = await fetch(`http://localhost:${server.port}/api/admin/groups`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ name: "operators", role: "operator" }) });
     expect(created.status).toBe(201);
     const user = await fetch(`http://localhost:${server.port}/api/admin/users`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ username: "operator", password: "operator-secure-password", role: "operator" }) });
