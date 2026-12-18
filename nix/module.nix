@@ -8,9 +8,14 @@ in {
     host = lib.mkOption { type = lib.types.str; default = "127.0.0.1"; };
     endpoints = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ "127.0.0.1" ]; };
     port = lib.mkOption { type = lib.types.port; default = 8080; };
+    databasePath = lib.mkOption { type = lib.types.str; default = "/var/lib/hanix-portal/portal.db"; };
+    user = lib.mkOption { type = lib.types.str; default = "hanix-portal"; };
+    group = lib.mkOption { type = lib.types.str; default = "hanix-portal"; };
     bootstrap = lib.mkOption { type = lib.types.bool; default = false; description = "Enable one-time admin/admin bootstrap for an isolated trusted install."; };
   };
   config = lib.mkIf settings.enable {
+    users.groups.${settings.group} = { gid = 992; };
+    users.users.${settings.user} = { isSystemUser = true; uid = 992; group = settings.group; };
     systemd.services.hanix-portal = {
       description = "HaNix portal";
       after = [ "network-online.target" ];
@@ -22,12 +27,13 @@ in {
           "HANIX_PORTAL_HOST=${settings.host}"
           "HANIX_PORTAL_PORT=${toString settings.port}"
           "HANIX_PORTAL_ENDPOINTS=${lib.concatStringsSep "," settings.endpoints}"
-          "HANIX_PORTAL_DB=/var/lib/hanix-portal/portal.db"
+          "HANIX_PORTAL_DB=${settings.databasePath}"
           "HANIX_PORTAL_BOOTSTRAP=${if settings.bootstrap then "true" else "false"}"
           "HANIX_PORTAL_PASSWORD_FILE=/var/lib/hanix-portal/password.hash"
         ];
-        DynamicUser = true;
-        StateDirectory = "hanix-portal";
+        User = settings.user;
+        Group = settings.group;
+        RequiresMountsFor = [ settings.databasePath ];
         Restart = "on-failure";
         NoNewPrivileges = true;
         ProtectSystem = "strict";
