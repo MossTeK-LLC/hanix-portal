@@ -5,7 +5,9 @@ export class IdentityStore {
   constructor(path = process.env.HANIX_PORTAL_DB ?? "/var/lib/hanix-portal/portal.db") {
     this.loginFailures = new Map();
     this.database = new Database(path, { create: true });
-    this.database.run("PRAGMA journal_mode = WAL");
+    // NFS-backed SQLite requires rollback journaling; WAL depends on local
+    // shared-memory files that are not reliable across the VM clients.
+    this.database.run("PRAGMA journal_mode = DELETE");
     this.database.run("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, must_change INTEGER NOT NULL DEFAULT 1)");
     this.database.run("CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0)");
     this.database.run("CREATE TABLE IF NOT EXISTS groups (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, role TEXT NOT NULL DEFAULT 'viewer')");
