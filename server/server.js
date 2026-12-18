@@ -244,7 +244,7 @@ export async function createServer() {
       try {
         const file = await readFile(join(root.pathname, asset));
         const type = asset.endsWith(".js") ? "text/javascript" : asset.endsWith(".css") ? "text/css" : "text/html";
-        return new Response(file, { headers: { "content-type": type } });
+        return new Response(file, { headers: { "content-type": type, "cache-control": "no-store, max-age=0" } });
       } catch {
         return new Response("Not found", { status: 404 });
       }
