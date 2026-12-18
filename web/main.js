@@ -160,6 +160,18 @@ function startShell(user) {
           if (result.response.ok) loadAdmin();
         });
         actions.append(button);
+        if (id === "users") {
+          const reset = document.createElement("button");
+          reset.type = "button";
+          reset.textContent = `Reset password: ${entry.username}`;
+          reset.addEventListener("click", async () => {
+            const password = window.prompt("Temporary password (12+ characters):");
+            if (!password) return;
+            const result = await request(`/api/admin/users/${entry.id}/password`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password }) });
+            feedback.textContent = result.response.ok ? "Password reset; user must change it." : result.body.error || "Unable to reset password.";
+          });
+          actions.append(reset);
+        }
       });
       target.after(actions);
     };

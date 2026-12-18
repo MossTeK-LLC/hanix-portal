@@ -99,6 +99,15 @@ export class IdentityStore {
     }
   }
 
+  /** Issue a temporary administrator-set password and force the next change. */
+  async resetPassword(id, password) {
+    if (typeof password !== "string" || password.length < 12) throw new Error("temporary password must be at least 12 characters");
+    const hash = await Bun.password.hash(password, { algorithm: "argon2id" });
+    const result = this.database.query("UPDATE users SET password_hash = ?, must_change = 1 WHERE id = ?").run(hash, id);
+    if (!result.changes) throw new Error("user not found");
+    this.database.query("UPDATE sessions SET revoked = 1 WHERE user_id = ?").run(id);
+  }
+
   /** Return access groups without exposing credential material. */
   groups() {
     return this.database.query("SELECT groups.id, groups.name, groups.role, COALESCE((SELECT group_concat(users.username, ',') FROM memberships JOIN users ON users.id = memberships.user_id WHERE memberships.group_id = groups.id), '') AS members, COALESCE((SELECT group_concat(apps.name, ',') FROM app_groups JOIN apps ON apps.id = app_groups.app_id WHERE app_groups.group_id = groups.id), '') AS applications FROM groups ORDER BY groups.name").all();

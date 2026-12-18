@@ -89,6 +89,10 @@ export async function createServer() {
         if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
         try { identity.updateUser(Number(url.pathname.split("/").pop()), await request.json()); identity.audit(session.username, "user.update"); return Response.json({ status: "updated" }); } catch (error) { return Response.json({ error: error.message }, { status: 400 }); }
       }
+      if (url.pathname.endsWith("/password") && url.pathname.startsWith("/api/admin/users/") && request.method === "POST") {
+        if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
+        try { await identity.resetPassword(Number(url.pathname.split("/").at(-2)), (await request.json()).password); identity.audit(session.username, "user.password-reset"); return Response.json({ status: "reset" }); } catch (error) { return Response.json({ error: error.message }, { status: 400 }); }
+      }
       if (url.pathname.startsWith("/api/admin/groups/") && ["PATCH", "DELETE"].includes(request.method)) {
         if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
         try { const id = Number(url.pathname.split("/").pop()); if (request.method === "DELETE") identity.deleteGroup(id); else identity.updateGroup(id, await request.json()); identity.audit(session.username, `group.${request.method === "DELETE" ? "delete" : "update"}`); return Response.json({ status: "updated" }); } catch (error) { return Response.json({ error: error.message }, { status: 400 }); }
