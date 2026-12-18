@@ -150,6 +150,7 @@ function startShell(user) {
         "/api/admin/groups",
         "/api/apps",
         "/api/admin/audit",
+        "/api/admin/fleet",
       ].map((endpoint) => request(endpoint)),
     );
     ["users", "groups", "admin-apps", "audit"].forEach((id, index) => {
@@ -157,6 +158,9 @@ function startShell(user) {
       if (target)
         target.textContent = JSON.stringify(records[index].body, null, 2);
     });
+    const fleet = document.querySelector("#fleet-status") || Object.assign(document.createElement("pre"), { id: "fleet-status" });
+    fleet.textContent = JSON.stringify(records[4].body, null, 2);
+    if (!fleet.parentElement) { const heading = document.createElement("h2"); heading.textContent = "Fleet groups and nodes"; document.querySelector(".admin-card").append(heading, fleet); }
     const actionList = (id, entries, label, endpoint, method = "PATCH") => {
       const target = document.querySelector(`#${id}`);
       if (!target || !Array.isArray(entries)) return;

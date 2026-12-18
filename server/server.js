@@ -176,6 +176,11 @@ export async function createServer() {
         if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
         return Response.json(identity.providers());
       }
+      if (url.pathname === "/api/admin/fleet" && request.method === "GET") {
+        if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
+        const current = await snapshot();
+        return Response.json({ groups: [{ name: "cluster", nodes: current.nodes }], nodes: current.nodes, members: current.etcd?.members ?? [], mutation: "read-only: fleet topology changes require the private fleet workflow" });
+      }
       if (url.pathname === "/api/admin/providers" && request.method === "POST") {
         if (!session || session.role !== "administrator" || session.must_change) return Response.json({ error: "forbidden" }, { status: 403 });
         try { identity.saveProvider(await request.json()); identity.audit(session.username, "identity-provider.save"); return Response.json({ status: "saved" }); } catch (error) { return Response.json({ error: error.message }, { status: 400 }); }

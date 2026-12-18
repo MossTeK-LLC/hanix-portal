@@ -30,6 +30,8 @@ test("bootstraps admin and requires password change", async () => {
     expect(crossOrigin.status).toBe(403);
     const groups = await fetch(`http://localhost:${server.port}/api/admin/groups`, { headers: { cookie } });
     expect(groups.status).toBe(200);
+    const fleet = await fetch(`http://localhost:${server.port}/api/admin/fleet`, { headers: { cookie } });
+    expect(fleet.status).toBe(200);
     const provider = await fetch(`http://localhost:${server.port}/api/admin/providers`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ name: "Test IdP", issuer: "https://idp.example.test", client_id: "client", redirect_uri: "https://portal.example.test/api/oidc/callback", secret_ref: "OIDC_TEST_SECRET", enabled: true }) });
     expect(provider.status).toBe(200);
     const providers = await fetch(`http://localhost:${server.port}/api/providers`);
