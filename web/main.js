@@ -201,12 +201,29 @@ function startShell(user) {
     document.querySelector(".admin-card").append(providerForm);
     const providers = await request("/api/admin/providers");
     document.querySelector("#providers").textContent = JSON.stringify(providers.body, null, 2);
+    const addGroupSelector = (formId) => {
+      const form = document.querySelector(formId);
+      if (!form || form.querySelector("[name=groupIds]")) return;
+      const label = document.createElement("label");
+      label.textContent = "Access groups";
+      const select = document.createElement("select");
+      select.name = "groupIds";
+      select.multiple = true;
+      records[1].body.forEach((group) => select.add(new Option(group.name, group.id)));
+      label.append(select);
+      form.insertBefore(label, form.lastElementChild);
+    };
+    addGroupSelector("#user-form");
+    addGroupSelector("#app-form");
     const submit = async (event, endpoint) => {
       event.preventDefault();
+      const formData = new FormData(event.target);
+      const values = Object.fromEntries(formData);
+      values.groupIds = formData.getAll("groupIds").map(Number);
       const result = await request(endpoint, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(Object.fromEntries(new FormData(event.target))),
+        body: JSON.stringify(values),
       });
       feedback.textContent = result.response.ok
         ? "Saved."

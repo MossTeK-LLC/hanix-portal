@@ -99,7 +99,8 @@ export class IdentityStore {
   async createUser(user) {
     if (!user.username?.trim() || !user.password || !["administrator", "operator", "viewer"].includes(user.role)) throw new Error("username, password and supported role are required");
     const hash = await Bun.password.hash(user.password, { algorithm: "argon2id" });
-    this.database.query("INSERT INTO users (username, password_hash, role, must_change) VALUES (?, ?, ?, 0)").run(user.username.trim(), hash, user.role);
+    const created = this.database.query("INSERT INTO users (username, password_hash, role, must_change) VALUES (?, ?, ?, 0)").run(user.username.trim(), hash, user.role);
+    for (const groupId of user.groupIds ?? []) this.database.query("INSERT OR IGNORE INTO memberships (user_id, group_id) VALUES (?, ?)").run(Number(created.lastInsertRowid), Number(groupId));
   }
 
   /** Update a user's role or enabled state without permitting last-admin loss. */
@@ -178,6 +179,7 @@ export class IdentityStore {
       const record = this.database.query("SELECT id FROM groups WHERE name = ?").get(group);
       if (record) this.database.query("INSERT OR IGNORE INTO app_groups (app_id, group_id) VALUES (?, ?)").run(appId, record.id);
     }
+    for (const groupId of app.groupIds ?? []) this.database.query("INSERT OR IGNORE INTO app_groups (app_id, group_id) VALUES (?, ?)").run(appId, Number(groupId));
   }
 
   /** Update a directory entry and its effective group grants. */
