@@ -12,6 +12,7 @@ in {
     user = lib.mkOption { type = lib.types.str; default = "hanix-portal"; };
     group = lib.mkOption { type = lib.types.str; default = "hanix-portal"; };
     oidcSecretFile = lib.mkOption { type = lib.types.nullOr lib.types.path; default = null; };
+    registryApps = lib.mkOption { type = lib.types.str; default = "[]"; };
     bootstrap = lib.mkOption { type = lib.types.bool; default = false; description = "Enable one-time admin/admin bootstrap for an isolated trusted install."; };
   };
   config = lib.mkIf settings.enable {
@@ -31,6 +32,7 @@ in {
           "HANIX_PORTAL_DB=${settings.databasePath}"
           "HANIX_PORTAL_BOOTSTRAP=${if settings.bootstrap then "true" else "false"}"
           "HANIX_PORTAL_PASSWORD_FILE=/var/lib/hanix-portal/password.hash"
+          "HANIX_REGISTRY_APPS=${settings.registryApps}"
         ];
         User = settings.user;
         Group = settings.group;
