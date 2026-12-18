@@ -24,7 +24,13 @@ async function snapshot() {
         headers: { "content-type": "application/json" },
         body: "{}",
       });
-      if (response.ok) return record({ state: "available", nodes, etcd: await response.json() });
+      if (response.ok) {
+        const etcd = await response.json();
+        const members = etcd.members ?? [];
+        const observed = members.flatMap((member) => [...(member.clientURLs ?? []), ...(member.peerURLs ?? [])]);
+        const liveNodes = nodes.map((node) => ({ ...node, state: observed.some((url) => url.includes(node.endpoint)) ? "available" : node.state, source: observed.some((url) => url.includes(node.endpoint)) ? "etcd" : "unobserved" }));
+        return record({ state: "available", nodes: liveNodes, etcd });
+      }
     } catch {}
   }
   return record({ state: "unknown", nodes, reason: "cluster telemetry unavailable" });
