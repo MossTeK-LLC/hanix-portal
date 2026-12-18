@@ -15,7 +15,12 @@ function randomValue() {
 }
 
 function record(snapshot) {
-  history.push({ observedAt: new Date().toISOString(), state: snapshot.state, members: snapshot.etcd?.members?.length ?? 0 });
+  const measured = (snapshot.nodes || []).filter((node) => Number.isFinite(node.cpuPercent));
+  const average = (key) => {
+    const values = measured.map((node) => Number(node[key])).filter(Number.isFinite);
+    return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+  };
+  history.push({ observedAt: new Date().toISOString(), state: snapshot.state, members: snapshot.etcd?.members?.length ?? 0, cpuPercent: average("cpuPercent"), memoryBytes: average("memoryBytes"), diskBytes: average("diskBytes") });
   if (history.length > 120) history.shift();
   return snapshot;
 }

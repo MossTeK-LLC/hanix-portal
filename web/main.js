@@ -162,10 +162,13 @@ function startShell(user) {
       const graph = document.querySelector("#status-history") || Object.assign(document.createElement("div"), { id: "status-history", className: "history" });
       if (!graph.parentElement) target.parentElement.after(graph);
       const history = await request("/api/status/history?limit=30");
-      graph.innerHTML = `<label>History window<select id="history-limit"><option value="10">10 observations</option><option value="30" selected>30 observations</option><option value="60">60 observations</option></select></label><div class="history-bars" aria-label="Cluster observation history"></div>`;
+      if (!graph.querySelector(".history-bars")) graph.innerHTML = `<label>History window<select id="history-limit"><option value="10">10 observations</option><option value="30" selected>30 observations</option><option value="60">60 observations</option></select><select id="history-metric" aria-label="History metric"><option value="cpuPercent">Average CPU</option><option value="memoryBytes">Average memory</option><option value="diskBytes">Average disk free</option></select></label><div class="history-bars" aria-label="Cluster observation history"></div>`;
       const bars = graph.querySelector(".history-bars");
-      (history.body || []).forEach((sample) => { const bar = document.createElement("span"); bar.className = sample.state; bar.title = `${sample.observedAt}: ${sample.state}, ${sample.members} etcd members`; bars.append(bar); });
-      graph.querySelector("select").addEventListener("change", async (event) => { const latest = await request(`/api/status/history?limit=${event.target.value}`); bars.replaceChildren(...(latest.body || []).map((sample) => Object.assign(document.createElement("span"), { className: sample.state, title: `${sample.observedAt}: ${sample.state}, ${sample.members} etcd members` }))); });
+      const metric = graph.querySelector("#history-metric").value;
+      const drawHistory = (samples) => { const values = (samples || []).map((sample) => Number(sample[metric])).filter(Number.isFinite); const maximum = Math.max(...values, 1); bars.replaceChildren(...(samples || []).map((sample) => { const bar = document.createElement("span"); const value = Number(sample[metric]); bar.className = Number.isFinite(value) ? sample.state : "unknown"; bar.style.height = Number.isFinite(value) ? `${Math.max(8, Math.min(100, value / maximum * 100))}%` : "30%"; bar.title = `${sample.observedAt}: ${sample.state}, ${sample.members} etcd members, ${Number.isFinite(value) ? value : "unavailable"}`; return bar; })); };
+      drawHistory(history.body);
+      graph.querySelector("#history-metric").onchange = () => request(`/api/status/history?limit=${graph.querySelector("#history-limit").value}`).then((latest) => drawHistory(latest.body));
+      graph.querySelector("#history-limit").onchange = async (event) => drawHistory((await request(`/api/status/history?limit=${event.target.value}`)).body);
     }
   }
   async function loadAdmin() {
