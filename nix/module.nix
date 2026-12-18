@@ -12,6 +12,7 @@ in {
     user = lib.mkOption { type = lib.types.str; default = "hanix-portal"; };
     group = lib.mkOption { type = lib.types.str; default = "hanix-portal"; };
     oidcSecretFile = lib.mkOption { type = lib.types.nullOr lib.types.path; default = null; };
+    publicOrigin = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "Trusted public origin used for reverse-proxy request validation."; };
     registryApps = lib.mkOption { type = lib.types.str; default = "[]"; };
     bootstrap = lib.mkOption { type = lib.types.bool; default = false; description = "Enable one-time admin/admin bootstrap for an isolated trusted install."; };
   };
@@ -34,7 +35,7 @@ in {
           "HANIX_PORTAL_BOOTSTRAP=${if settings.bootstrap then "true" else "false"}"
           "HANIX_PORTAL_PASSWORD_FILE=/var/lib/hanix-portal/password.hash"
           "HANIX_REGISTRY_APPS_B64=${settings.registryApps}"
-        ];
+        ] ++ lib.optional (settings.publicOrigin != null) "HANIX_PORTAL_PUBLIC_ORIGIN=${settings.publicOrigin}";
         User = settings.user;
         Group = settings.group;
         Restart = "on-failure";
