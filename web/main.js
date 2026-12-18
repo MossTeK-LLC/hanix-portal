@@ -36,19 +36,30 @@ function renderLogin(message = "") {
 }
 
 function renderPasswordChange() {
-  app.innerHTML = `<main class="login"><div class="login-card"><div class="brand"><span>H</span><strong>HaNix</strong></div><p class="eyebrow">FIRST SIGN IN</p><h1>Set your password</h1><p class="muted">Choose at least 12 characters before continuing.</p><form id="password-form"><label>New password<input name="password" type="password" minlength="12" autocomplete="new-password" required></label><button>Save password</button></form></div></main>`;
+  app.innerHTML = `<main class="login"><div class="login-card"><div class="brand"><span>H</span><strong>HaNix</strong></div><p class="eyebrow">FIRST SIGN IN</p><h1>Set your password</h1><p class="muted">Choose at least 12 characters before continuing.</p><form id="password-form"><label>New password<input name="password" type="password" minlength="12" autocomplete="new-password" required autofocus></label><p id="password-feedback" class="error" role="alert" hidden></p><button type="submit">Save password</button></form></div></main>`;
   document
     .querySelector("#password-form")
     .addEventListener("submit", async (event) => {
       event.preventDefault();
+      const form = event.target;
+      const button = form.querySelector("button[type=submit]");
+      const feedback = form.querySelector("#password-feedback");
+      button.disabled = true;
+      button.textContent = "Saving…";
       const result = await request("/api/password", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          password: new FormData(event.target).get("password"),
+          password: new FormData(form).get("password"),
         }),
       });
-      if (!result.response.ok) return renderPasswordChange();
+      if (!result.response.ok) {
+        feedback.textContent = result.body.error || "Unable to save the password.";
+        feedback.hidden = false;
+        button.disabled = false;
+        button.textContent = "Save password";
+        return;
+      }
       startShell((await request("/api/me")).body);
     });
 }
@@ -362,7 +373,10 @@ function startShell(user) {
     renderLogin();
   });
   setCollapsed(localStorage.getItem("hanix-sidebar-collapsed") === "true");
-  setTheme(localStorage.getItem("hanix-theme") === "light");
+  const savedTheme = localStorage.getItem("hanix-theme");
+  const systemTheme = window.matchMedia("(prefers-color-scheme: light)");
+  setTheme(savedTheme ? savedTheme === "light" : systemTheme.matches);
+  if (!savedTheme) systemTheme.addEventListener("change", (event) => setTheme(event.matches));
   render("home");
 }
 
