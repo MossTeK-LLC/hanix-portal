@@ -151,14 +151,16 @@ function startShell(user) {
       const infra = document.querySelector("#infra-cards");
       if (infra) {
         const members = result.body.etcd?.members || [];
+        const owner = (result.body.nodes || []).find((node) => node.unit?.ready);
+        const revisions = (result.body.nodes || []).filter((node) => node.systemRevision).map((node) => `${node.endpoint}: ${node.systemRevision}`).join("; ");
         infra.replaceChildren(...[
           ["etcd quorum", `${members.length} members`, `Cluster ${result.body.etcd?.header?.cluster_id || "unknown"}`],
           ["leader", result.body.etcd?.header?.member_id ? "observed" : "unknown", "Leader identity is supplied by the etcd observation"],
           ["agents", `${(result.body.nodes || []).filter((node) => node.source === "etcd").length} reporting`, "Resource and managed-unit observations are published by the node agents"],
-          ["controller", members.some((member) => member.name === "master-01") ? "master-01" : "unknown", "Controller membership is observed through the etcd cluster; rebuild job state is not exposed by the current safe API"],
+          ["controller", members.some((member) => member.name === "master-01") ? "master-01" : "unknown", `Controller membership is observed through etcd; applied Nix revisions: ${revisions || "unavailable"}`],
           ["shared storage", (result.body.nodes || []).some((node) => node.storage?.mounted) ? "mounted" : "unknown", (result.body.nodes || []).filter((node) => node.storage).map((node) => `${node.endpoint}: ${node.storage.mounted ? `${formatBytes(node.storage.freeBytes)} free of ${formatBytes(node.storage.totalBytes)}` : "not mounted"}`).join("; ") || "NFS/ZFS capacity is not exposed by the current safe API"],
           ["ZFS pools", (result.body.nodes || []).flatMap((node) => node.pools || []).length ? ((result.body.nodes || []).flatMap((node) => node.pools || []).every((pool) => pool.health === "ONLINE") ? "healthy" : "degraded") : "unknown", (result.body.nodes || []).flatMap((node) => (node.pools || []).map((pool) => `${node.endpoint}/${pool.name}: ${pool.health}, ${formatBytes(pool.freeBytes)} free of ${formatBytes(pool.sizeBytes)}`)).join("; ") || "ZFS pool data unavailable"],
-          ["Caddy / VIP", "healthy", "Portal is reachable through the configured VIP and TLS route"],
+          ["Caddy / VIP", owner ? `healthy · ${owner.endpoint}` : "unknown", "Portal is reachable through the configured VIP and TLS route; the ready managed unit identifies the current application owner"],
         ].map(([name, value, detail]) => { const card = document.createElement("button"); card.type = "button"; card.className = "status-card available"; card.setAttribute("aria-expanded", "false"); card.innerHTML = `<strong>${name}</strong><span>${value}</span><small hidden>${detail}</small>`; card.addEventListener("click", () => { const expanded = card.getAttribute("aria-expanded") === "true"; card.setAttribute("aria-expanded", String(!expanded)); card.querySelector("small").hidden = expanded; }); return card; }));
       }
       const appCards = document.querySelector("#app-status-cards");
